@@ -8,6 +8,7 @@ import org.springframework.ai.document.Document;
 import org.springframework.ai.reader.markdown.MarkdownDocumentReader;
 import org.springframework.ai.reader.markdown.config.MarkdownDocumentReaderConfig;
 import org.springframework.ai.transformer.splitter.TokenTextSplitter;
+import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.stereotype.Service;
 
@@ -24,12 +25,14 @@ public class IngestService {
     static final String TYPE_PROFILE = "profile";
     private static final Logger log = LoggerFactory.getLogger(IngestService.class);
     private final ProfileConfig profileConfig;
+    private final VectorStore vectorStore;
     private final TokenTextSplitter splitter = TokenTextSplitter.builder()
             .withChunkSize(400)
             .build();
 
-    public IngestService(ProfileConfig profileConfig) {
+    public IngestService(ProfileConfig profileConfig, VectorStore vectorStore) {
         this.profileConfig = profileConfig;
+        this.vectorStore = vectorStore;
     }
 
     private static Document withTitleInText(Document doc) {
@@ -64,6 +67,8 @@ public class IngestService {
             log.info("ingest: {} documents -> {} useful -> {} chunks", documents.size(), useful.size(), chunks.size());
             chunks.forEach(c -> log.debug("  chunk meta={} text='{}'", c.getMetadata(), preview(c.getText())));
 
+            vectorStore.delete("type == '" + TYPE_PROFILE + "'");
+            vectorStore.add(chunks);
             return new IngestResult(files.size(), 0, chunks.size());
         } catch (IOException e) {
             throw new UncheckedIOException("Failed to read profile files", e);
