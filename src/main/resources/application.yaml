@@ -36,6 +36,10 @@ management:
 copilot:
   profile:
     dir: ${COPILOT_PROFILE_DIR:file:./profile}
+  search:
+    # Measured on 2026-11-28 with nomic-embed-text:v1.5: irrelevant queries scored up to 0.543,
+    # most real matches 0.57-0.70. Re-measure when the model, chunk format or profile changes.
+    min-score: 0.55
 
 logging:
   level:

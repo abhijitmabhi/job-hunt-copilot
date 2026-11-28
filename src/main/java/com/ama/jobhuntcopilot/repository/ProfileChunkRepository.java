@@ -31,6 +31,7 @@ public class ProfileChunkRepository {
                 .single();
     }
 
+    // "is distinct from", not "<>": NULL <> 'x' is NULL, so chunks without a hash would never be deleted
     public int deleteOtherVersions(String source, String hash) {
         return jdbcClient.sql("""
                         delete from vector_store
