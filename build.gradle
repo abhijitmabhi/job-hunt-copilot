@@ -31,6 +31,7 @@ dependencies {
     implementation libs.spring.ai.markdown.document.reader
     implementation libs.spring.ai.pdf.document.reader
     implementation libs.jsoup
+    developmentOnly platform(libs.spring.ai.bom)
     developmentOnly libs.spring.boot.docker.compose
     developmentOnly libs.spring.ai.spring.boot.docker.compose
     compileOnly libs.lombok
@@ -40,6 +41,7 @@ dependencies {
     testImplementation libs.spring.boot.starter.webmvc.test
     testImplementation libs.spring.boot.testcontainers
     testImplementation libs.testcontainers.junit.jupiter
+    testImplementation libs.testcontainers.postgresql
     testCompileOnly libs.lombok
     testRuntimeOnly libs.junit.platform.launcher
     testAnnotationProcessor libs.lombok
