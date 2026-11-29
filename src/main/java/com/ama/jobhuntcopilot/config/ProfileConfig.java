@@ -4,8 +4,4 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.core.io.Resource;
 
 @ConfigurationProperties("copilot.profile")
-public record ProfileConfig(
-    Resource dir
-) {
-
-}
+public record ProfileConfig(Resource dir) {}

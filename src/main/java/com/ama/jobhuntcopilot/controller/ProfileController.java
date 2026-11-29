@@ -10,13 +10,12 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+import java.util.List;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-
-import java.util.List;
 
 @RestController
 @RequestMapping("/api/profile")
@@ -42,8 +41,6 @@ public class ProfileController {
             // optional: without it, the configured default (copilot.search.min-score) is used;
             // pass minScore=0 to see every result with its score
             @RequestParam(required = false) @DecimalMin("0.0") @DecimalMax("1.0") Double minScore) {
-        return minScore == null
-                ? searchService.search(q, topK)
-                : searchService.search(q, topK, minScore);
+        return minScore == null ? searchService.search(q, topK) : searchService.search(q, topK, minScore);
     }
 }

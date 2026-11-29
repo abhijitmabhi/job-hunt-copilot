@@ -16,9 +16,6 @@ public class HealthController {
 
     @GetMapping
     public String ping() {
-        return chatClient.prompt()
-                .user("Hello, are you there?")
-                .call()
-                .content();
+        return chatClient.prompt().user("Hello, are you there?").call().content();
     }
 }

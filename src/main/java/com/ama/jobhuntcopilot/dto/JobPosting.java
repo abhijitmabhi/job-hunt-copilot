@@ -18,6 +18,4 @@ public record JobPosting(
         String mustHaves,
         String niceToHaves,
         BigDecimal salary,
-        Seniority seniority
-) {
-}
+        Seniority seniority) {}

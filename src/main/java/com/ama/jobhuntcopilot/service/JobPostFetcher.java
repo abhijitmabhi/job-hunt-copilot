@@ -1,11 +1,10 @@
 package com.ama.jobhuntcopilot.service;
 
+import java.io.IOException;
 import org.jsoup.Jsoup;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
-
-import java.io.IOException;
 
 @Service
 public class JobPostFetcher {

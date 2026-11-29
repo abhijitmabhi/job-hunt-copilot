@@ -17,8 +17,10 @@ public class JobService {
     private static final Logger log = LoggerFactory.getLogger(JobService.class);
     private final ChatClient chatClient;
     private final JobPostFetcher jobPostFetcher;
+
     @Value("classpath:prompts/parse-job-system.st")
     private Resource parseJobSystemPrompt;
+
     @Value("classpath:prompts/parse-job.st")
     private Resource parseJobPrompt;
 
@@ -35,17 +37,20 @@ public class JobService {
         ResponseEntity<ChatResponse, JobPosting> result = chatClient
                 .prompt()
                 .system(parseJobSystemPrompt)
-                .user(u -> u.text(parseJobPrompt)
-                        .param("jobPost", jobPost))
+                .user(u -> u.text(parseJobPrompt).param("jobPost", jobPost))
                 .call()
                 .responseEntity(JobPosting.class);
 
         assert result.response() != null;
         Usage usage = result.response().getMetadata().getUsage();
 
-        log.info("parse-job: model={}, promptTokens={}, completionTokens={}, totalTokens={}", result.response().getMetadata().getModel(), usage.getPromptTokens(), usage.getCompletionTokens(), usage.getTotalTokens());
+        log.info(
+                "parse-job: model={}, promptTokens={}, completionTokens={}, totalTokens={}",
+                result.response().getMetadata().getModel(),
+                usage.getPromptTokens(),
+                usage.getCompletionTokens(),
+                usage.getTotalTokens());
 
         return result.entity();
     }
-
 }
