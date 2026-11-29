@@ -3,13 +3,12 @@ package com.ama.jobhuntcopilot.service;
 import com.ama.jobhuntcopilot.config.SearchConfig;
 import com.ama.jobhuntcopilot.dto.ProfileMatch;
 import com.ama.jobhuntcopilot.repository.ProfileChunkRepository;
+import java.util.List;
+import java.util.Objects;
 import org.springframework.ai.document.Document;
 import org.springframework.ai.vectorstore.SearchRequest;
 import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.stereotype.Service;
-
-import java.util.List;
-import java.util.Objects;
 
 @Service
 public class ProfileSearchService {
@@ -35,9 +34,7 @@ public class ProfileSearchService {
                 .filterExpression("type == '%s'".formatted(ProfileChunkRepository.TYPE_PROFILE))
                 .build());
 
-        return results.stream()
-                .map(ProfileSearchService::toMatch)
-                .toList();
+        return results.stream().map(ProfileSearchService::toMatch).toList();
     }
 
     private static ProfileMatch toMatch(Document doc) {

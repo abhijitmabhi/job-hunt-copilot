@@ -11,5 +11,4 @@ public class JobHuntCopilotApplication {
     public static void main(String[] args) {
         SpringApplication.run(JobHuntCopilotApplication.class, args);
     }
-
 }

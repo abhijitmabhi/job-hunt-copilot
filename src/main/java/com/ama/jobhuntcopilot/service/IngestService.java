@@ -3,6 +3,16 @@ package com.ama.jobhuntcopilot.service;
 import com.ama.jobhuntcopilot.config.ProfileConfig;
 import com.ama.jobhuntcopilot.dto.IngestResult;
 import com.ama.jobhuntcopilot.repository.ProfileChunkRepository;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Locale;
+import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.document.Document;
@@ -13,16 +23,6 @@ import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.stereotype.Service;
 
-import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
-import java.util.List;
-import java.util.stream.Stream;
-
 @Service
 public class IngestService {
     private static final Logger log = LoggerFactory.getLogger(IngestService.class);
@@ -30,12 +30,10 @@ public class IngestService {
     private final ProfileConfig profileConfig;
     private final VectorStore vectorStore;
     private final ProfileChunkRepository chunkRepository;
-    private final TokenTextSplitter splitter = TokenTextSplitter.builder()
-            .withChunkSize(400)
-            .build();
+    private final TokenTextSplitter splitter =
+            TokenTextSplitter.builder().withChunkSize(400).build();
 
-    public IngestService(ProfileConfig profileConfig, VectorStore vectorStore,
-                         ProfileChunkRepository chunkRepository) {
+    public IngestService(ProfileConfig profileConfig, VectorStore vectorStore, ProfileChunkRepository chunkRepository) {
         this.profileConfig = profileConfig;
         this.vectorStore = vectorStore;
         this.chunkRepository = chunkRepository;
@@ -88,7 +86,8 @@ public class IngestService {
             }
 
             // 4. Chunks of files that were deleted from the folder must disappear from search too.
-            List<String> sources = files.stream().map(f -> f.getFileName().toString()).toList();
+            List<String> sources =
+                    files.stream().map(f -> f.getFileName().toString()).toList();
             int orphans = chunkRepository.deleteSourcesNotIn(sources);
             if (orphans > 0) {
                 log.info("ingest: removed {} chunks of deleted files", orphans);
@@ -123,9 +122,9 @@ public class IngestService {
     private List<Path> listProfileFiles() throws IOException {
         Path dir = profileConfig.dir().getFile().toPath();
         try (Stream<Path> files = Files.list(dir)) {
-            return files
-                    .filter(Files::isRegularFile)
-                    .filter(p -> p.getFileName().toString().toLowerCase().endsWith(".md"))
+            return files.filter(Files::isRegularFile)
+                    .filter(p ->
+                            p.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".md"))
                     .sorted()
                     .toList();
         }

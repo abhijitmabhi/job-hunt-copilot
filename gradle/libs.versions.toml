@@ -3,6 +3,10 @@ spring-boot = "4.2.0"
 spring-dependency-management = "1.1.7"
 spring-ai = "2.1.0"
 jsoup = "1.24.1"
+spotless = "8.12.0"
+palantir-java-format = "2.103.0"
+errorprone-plugin = "5.2.0"
+errorprone = "2.53.0"
 
 [libraries]
 # Versions managed by the Spring Boot BOM
@@ -30,6 +34,11 @@ spring-ai-pdf-document-reader      = { module = "org.springframework.ai:spring-a
 # HTML fetching/parsing
 jsoup = { module = "org.jsoup:jsoup", version.ref = "jsoup" }
 
+# Code quality
+errorprone-core = { module = "com.google.errorprone:error_prone_core", version.ref = "errorprone" }
+
 [plugins]
 spring-boot = { id = "org.springframework.boot", version.ref = "spring-boot" }
 spring-dependency-management = { id = "io.spring.dependency-management", version.ref = "spring-dependency-management" }
+spotless = { id = "com.diffplug.spotless", version.ref = "spotless" }
+errorprone = { id = "net.ltgt.errorprone", version.ref = "errorprone-plugin" }
