@@ -1,6 +1,6 @@
 package com.ama.jobhuntcopilot.service;
 
-import com.ama.jobhuntcopilot.dto.JobPosting;
+import com.ama.jobhuntcopilot.dto.JobPostingResponse;
 import com.ama.jobhuntcopilot.dto.ParseJobRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -29,17 +29,17 @@ public class JobService {
         this.jobPostFetcher = jobPostFetcher;
     }
 
-    public JobPosting parseJobPosting(ParseJobRequest jobPostingText) {
+    public JobPostingResponse parseJobPosting(ParseJobRequest jobPostingText) {
         String jobPost = jobPostingText.text() != null && !jobPostingText.text().isBlank()
                 ? jobPostingText.text()
                 : jobPostFetcher.fetchText(jobPostingText.url());
 
-        ResponseEntity<ChatResponse, JobPosting> result = chatClient
+        ResponseEntity<ChatResponse, JobPostingResponse> result = chatClient
                 .prompt()
                 .system(parseJobSystemPrompt)
                 .user(u -> u.text(parseJobPrompt).param("jobPost", jobPost))
                 .call()
-                .responseEntity(JobPosting.class);
+                .responseEntity(JobPostingResponse.class);
 
         assert result.response() != null;
         Usage usage = result.response().getMetadata().getUsage();

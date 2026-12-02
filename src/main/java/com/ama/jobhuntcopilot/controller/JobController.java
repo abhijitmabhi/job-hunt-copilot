@@ -1,6 +1,6 @@
 package com.ama.jobhuntcopilot.controller;
 
-import com.ama.jobhuntcopilot.dto.JobPosting;
+import com.ama.jobhuntcopilot.dto.JobPostingResponse;
 import com.ama.jobhuntcopilot.dto.ParseJobRequest;
 import com.ama.jobhuntcopilot.service.JobService;
 import jakarta.validation.Valid;
@@ -20,7 +20,7 @@ public class JobController {
     }
 
     @PostMapping("/parse")
-    public ResponseEntity<JobPosting> parse(@Valid @RequestBody ParseJobRequest jobPostingText) {
+    public ResponseEntity<JobPostingResponse> parse(@Valid @RequestBody ParseJobRequest jobPostingText) {
         return ResponseEntity.ok(jobService.parseJobPosting(jobPostingText));
     }
 }
