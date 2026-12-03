@@ -1,0 +1,7 @@
+# Fake candidate preferences for tests. The real ones live in profile/candidate.yaml, which is git-ignored.
+copilot:
+  candidate:
+    german-level: B1
+    cities: [Berlin]
+    accepted-work-models: [HYBRID, REMOTE]
+    willing-to-relocate: false
