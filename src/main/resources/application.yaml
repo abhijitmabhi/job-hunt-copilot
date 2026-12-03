@@ -1,6 +1,8 @@
 spring:
   application:
     name: job-hunt-copilot
+  config:
+    import: optional:${COPILOT_PROFILE_DIR:file:./profile}/candidate.yaml
 
   ai:
     model:

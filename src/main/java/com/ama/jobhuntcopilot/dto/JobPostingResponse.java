@@ -8,9 +8,9 @@ public record JobPostingResponse(
         String company,
         String location,
         WorkModel workModel,
-        String language,
-        List<String> mustHaves,
-        List<String> niceToHaves,
+        Cefr germanLanguageLevel,
+        boolean germanLanguageRequired,
         BigDecimal salary,
-        Seniority seniority) {
-}
+        Seniority seniority,
+        List<String> mustHaves,
+        List<String> niceToHaves) {}
