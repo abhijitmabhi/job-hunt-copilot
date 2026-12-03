@@ -1,6 +1,7 @@
 package com.ama.jobhuntcopilot.config;
 
 import com.ama.jobhuntcopilot.dto.Cefr;
+import com.ama.jobhuntcopilot.dto.WorkModel;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import java.math.BigDecimal;
@@ -14,6 +15,6 @@ import org.springframework.validation.annotation.Validated;
 public record CandidatePreferences(
         @NotNull Cefr germanLevel,
         @NotEmpty List<String> cities,
-        @NotEmpty Set<String> acceptedWorkModels,
+        @NotEmpty Set<WorkModel> acceptedWorkModels,
         @NotNull Boolean willingToRelocate,
         BigDecimal salaryFloor) {}

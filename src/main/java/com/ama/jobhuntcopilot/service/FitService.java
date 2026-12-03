@@ -8,7 +8,6 @@ import com.ama.jobhuntcopilot.dto.RuleResult;
 import com.ama.jobhuntcopilot.dto.RuleStatus;
 import java.util.List;
 import org.springframework.stereotype.Service;
-import tools.jackson.databind.ObjectMapper;
 
 @Service
 public class FitService {
@@ -24,7 +23,7 @@ public class FitService {
     }
 
     public FitReportResponse fitCheck(ParseJobRequest job) {
-        // JobPostingResponse jobDetails = jobService.parseJobPosting(job);
+        JobPostingResponse jobDetails = jobService.parseJobPosting(job);
 
         // Only for testing
         String rawData = """
@@ -42,13 +41,13 @@ public class FitService {
                 }
                 """;
 
-        JobPostingResponse jobDetails = new ObjectMapper().readValue(rawData, JobPostingResponse.class);
+        // JobPostingResponse jobDetails = new ObjectMapper().readValue(rawData, JobPostingResponse.class);
 
         List<RuleResult> checkResults = hardRuleService.check(jobDetails, candidatePreferences);
 
         List<String> dealbreakers = checkResults.stream()
                 .filter(result -> result.status() == RuleStatus.FAIL)
-                .map(RuleResult::rule)
+                .map(s -> s.rule() + ": " + s.reason())
                 .toList();
 
         if (!dealbreakers.isEmpty()) {
