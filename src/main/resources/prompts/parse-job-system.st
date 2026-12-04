@@ -8,3 +8,4 @@ Rules:
 - Map language wording to CEFR: 'fluent/verhandlungssicher' = C1, 'business' = B2, 'basic' = A2. If not mentioned, null.
 - If the job posting mentions a native speaker requirement, use NATIVE.
 - Write mustHaves and niceToHaves in English, even if the posting is in German.
+- Do not put language requirements in mustHaves or niceToHaves; they are captured in germanLanguageLevel.
