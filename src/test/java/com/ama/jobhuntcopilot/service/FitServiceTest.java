@@ -11,6 +11,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.ama.jobhuntcopilot.config.CandidatePreferences;
@@ -18,6 +19,7 @@ import com.ama.jobhuntcopilot.dto.FitReportResponse;
 import com.ama.jobhuntcopilot.dto.FitVerdict;
 import com.ama.jobhuntcopilot.dto.JobPostingResponse;
 import com.ama.jobhuntcopilot.dto.ParseJobRequest;
+import com.ama.jobhuntcopilot.dto.RequirementEvidence;
 import com.ama.jobhuntcopilot.dto.RuleResult;
 import com.ama.jobhuntcopilot.dto.RuleStatus;
 import java.math.BigDecimal;
@@ -36,6 +38,9 @@ class FitServiceTest {
 
     @Mock
     private JobService jobService;
+
+    @Mock
+    private EvidenceService evidenceService;
 
     private final CandidatePreferences candidatePreferences =
             new CandidatePreferences(B1, Set.of(REMOTE, HYBRID, ONSITE), BigDecimal.valueOf(60000));
@@ -57,7 +62,7 @@ class FitServiceTest {
 
     @BeforeEach
     void setUp() {
-        underTest = new FitService(jobService, candidatePreferences, hardRuleService);
+        underTest = new FitService(jobService, candidatePreferences, hardRuleService, evidenceService);
     }
 
     @Test
@@ -84,6 +89,8 @@ class FitServiceTest {
         assertThat(result.hardRules()).containsExactlyElementsOf(ruleResults);
         assertThat(result.requirementMatches()).isEmpty();
         assertThat(result.gaps()).isEmpty();
+        assertThat(result.requirementEvidences()).isEmpty();
+        verifyNoInteractions(evidenceService);
     }
 
     @Test
@@ -102,6 +109,41 @@ class FitServiceTest {
         assertThat(result.verdict()).isEqualTo(FitVerdict.ASSESSED);
         assertThat(result.dealbreakers()).isEmpty();
         assertThat(result.hardRules()).containsExactlyElementsOf(ruleResults);
+    }
+
+    @Test
+    void shouldReturnEvidenceForMustHavesWhenNoDealbreakers() {
+        // given
+        List<RequirementEvidence> evidences =
+                List.of(new RequirementEvidence("Java", List.of()), new RequirementEvidence("Spring", List.of()));
+        when(jobService.parseJobPosting(jobRequest)).thenReturn(jobPostingResponse);
+        when(hardRuleService.check(jobPostingResponse, candidatePreferences))
+                .thenReturn(List.of(new RuleResult("work-model", RuleStatus.PASS, "Candidate accepts remote work")));
+        when(evidenceService.findEvidenceForRequirements(List.of("Java", "Spring"), 3))
+                .thenReturn(evidences);
+
+        // when
+        FitReportResponse result = underTest.fitCheck(jobRequest);
+
+        // then
+        assertThat(result.verdict()).isEqualTo(FitVerdict.ASSESSED);
+        assertThat(result.requirementEvidences()).containsExactlyElementsOf(evidences);
+    }
+
+    @Test
+    void shouldSearchEvidenceWithEmptyListWhenJobHasNoMustHaves() {
+        // given
+        JobPostingResponse jobWithoutMustHaves = new JobPostingResponse(
+                "Software Engineer", "Tech Company", "Berlin", REMOTE, B2, true, null, JUNIOR, null, List.of());
+        when(jobService.parseJobPosting(jobRequest)).thenReturn(jobWithoutMustHaves);
+        when(hardRuleService.check(jobWithoutMustHaves, candidatePreferences)).thenReturn(List.of());
+
+        // when
+        FitReportResponse result = underTest.fitCheck(jobRequest);
+
+        // then
+        verify(evidenceService).findEvidenceForRequirements(List.of(), 3);
+        assertThat(result.requirementEvidences()).isEmpty();
     }
 
     @Test
@@ -168,5 +210,6 @@ class FitServiceTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("LLM unavailable");
         verify(hardRuleService, never()).check(any(), any());
+        verifyNoInteractions(evidenceService);
     }
 }
