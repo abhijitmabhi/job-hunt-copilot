@@ -15,6 +15,7 @@ import static org.mockito.Mockito.when;
 
 import com.ama.jobhuntcopilot.config.CandidatePreferences;
 import com.ama.jobhuntcopilot.dto.FitReportResponse;
+import com.ama.jobhuntcopilot.dto.FitVerdict;
 import com.ama.jobhuntcopilot.dto.JobPostingResponse;
 import com.ama.jobhuntcopilot.dto.ParseJobRequest;
 import com.ama.jobhuntcopilot.dto.RuleResult;
@@ -36,12 +37,8 @@ class FitServiceTest {
     @Mock
     private JobService jobService;
 
-    private final CandidatePreferences candidatePreferences = new CandidatePreferences(
-            B1,
-            List.of("Berlin", "Hamburg", "Munich"),
-            Set.of(REMOTE, HYBRID, ONSITE),
-            true,
-            BigDecimal.valueOf(60000));
+    private final CandidatePreferences candidatePreferences =
+            new CandidatePreferences(B1, Set.of(REMOTE, HYBRID, ONSITE), BigDecimal.valueOf(60000));
 
     private final ParseJobRequest jobRequest = new ParseJobRequest("Some job posting text", null);
     private final JobPostingResponse jobPostingResponse = new JobPostingResponse(
@@ -66,74 +63,84 @@ class FitServiceTest {
     @Test
     void shouldNotPassCheckWhenCandidatePreferencesAreNotMet() {
         // given
+        List<RuleResult> ruleResults = List.of(
+                new RuleResult(
+                        "german-language-level",
+                        RuleStatus.FAIL,
+                        "Candidate's German level is B1, but the job requires B2"),
+                new RuleResult("work-model", RuleStatus.PASS, "Candidate accepts remote work"),
+                new RuleResult("salary-floor", RuleStatus.PASS, "Candidate's salary expectation is met"));
         when(jobService.parseJobPosting(jobRequest)).thenReturn(jobPostingResponse);
-        when(hardRuleService.check(jobPostingResponse, candidatePreferences))
-                .thenReturn(List.of(
-                        new RuleResult(
-                                "german-language-level",
-                                RuleStatus.FAIL,
-                                "Candidate's German level is B1, but the job requires B2"),
-                        new RuleResult("location", RuleStatus.PASS, "Candidate is willing to relocate"),
-                        new RuleResult("work-model", RuleStatus.PASS, "Candidate accepts remote work"),
-                        new RuleResult("salary-floor", RuleStatus.PASS, "Candidate's salary expectation is met")));
+        when(hardRuleService.check(jobPostingResponse, candidatePreferences)).thenReturn(ruleResults);
 
         // when
         FitReportResponse result = underTest.fitCheck(jobRequest);
 
         // then
-        assertThat(result.dealbreakers()).size().isGreaterThan(0);
+        assertThat(result.verdict()).isEqualTo(FitVerdict.DEAL_BREAKER);
+        assertThat(result.score()).isZero();
         assertThat(result.dealbreakers())
-                .contains("german-language-level: Candidate's German level is B1, but the job requires B2");
+                .containsExactly("german-language-level: Candidate's German level is B1, but the job requires B2");
+        assertThat(result.hardRules()).containsExactlyElementsOf(ruleResults);
+        assertThat(result.requirementMatches()).isEmpty();
+        assertThat(result.gaps()).isEmpty();
     }
 
     @Test
     void shouldReturnNoDealbreakersWhenAllRulesPass() {
         // given
+        List<RuleResult> ruleResults = List.of(
+                new RuleResult("german-language-level", RuleStatus.PASS, "Level is sufficient"),
+                new RuleResult("work-model", RuleStatus.PASS, "Candidate accepts remote work"));
         when(jobService.parseJobPosting(jobRequest)).thenReturn(jobPostingResponse);
-        when(hardRuleService.check(jobPostingResponse, candidatePreferences))
-                .thenReturn(List.of(
-                        new RuleResult("german-language-level", RuleStatus.PASS, "Level is sufficient"),
-                        new RuleResult("work-model", RuleStatus.PASS, "Candidate accepts remote work")));
+        when(hardRuleService.check(jobPostingResponse, candidatePreferences)).thenReturn(ruleResults);
 
         // when
         FitReportResponse result = underTest.fitCheck(jobRequest);
 
         // then
+        assertThat(result.verdict()).isEqualTo(FitVerdict.ASSESSED);
         assertThat(result.dealbreakers()).isEmpty();
+        assertThat(result.hardRules()).containsExactlyElementsOf(ruleResults);
     }
 
     @Test
     void shouldListEveryFailedRuleInOrder() {
         // given
+        List<RuleResult> ruleResults = List.of(
+                new RuleResult("german-language-level", RuleStatus.FAIL, "B1 < B2"),
+                new RuleResult("work-model", RuleStatus.PASS, "Candidate accepts remote work"),
+                new RuleResult("salary-floor", RuleStatus.FAIL, "50000 is below 60000"));
         when(jobService.parseJobPosting(jobRequest)).thenReturn(jobPostingResponse);
-        when(hardRuleService.check(jobPostingResponse, candidatePreferences))
-                .thenReturn(List.of(
-                        new RuleResult("german-language-level", RuleStatus.FAIL, "B1 < B2"),
-                        new RuleResult("work-model", RuleStatus.PASS, "Candidate accepts remote work"),
-                        new RuleResult("city", RuleStatus.FAIL, "Stuttgart is not a preferred city")));
+        when(hardRuleService.check(jobPostingResponse, candidatePreferences)).thenReturn(ruleResults);
 
         // when
         FitReportResponse result = underTest.fitCheck(jobRequest);
 
         // then
+        assertThat(result.verdict()).isEqualTo(FitVerdict.DEAL_BREAKER);
         assertThat(result.dealbreakers())
-                .containsExactly("german-language-level: B1 < B2", "city: Stuttgart is not a preferred city");
+                .containsExactly("german-language-level: B1 < B2", "salary-floor: 50000 is below 60000");
+        assertThat(result.hardRules()).containsExactlyElementsOf(ruleResults);
     }
 
     @Test
     void shouldNotTreatUnknownRuleAsDealbreaker() {
         // given
+        RuleResult unknown =
+                new RuleResult("german-language-level", RuleStatus.UNKNOWN, "Posting does not mention German");
         when(jobService.parseJobPosting(jobRequest)).thenReturn(jobPostingResponse);
         when(hardRuleService.check(jobPostingResponse, candidatePreferences))
                 .thenReturn(List.of(
-                        new RuleResult("german-language-level", RuleStatus.UNKNOWN, "Posting does not mention German"),
-                        new RuleResult("work-model", RuleStatus.PASS, "Candidate accepts remote work")));
+                        unknown, new RuleResult("work-model", RuleStatus.PASS, "Candidate accepts remote work")));
 
         // when
         FitReportResponse result = underTest.fitCheck(jobRequest);
 
         // then
+        assertThat(result.verdict()).isEqualTo(FitVerdict.ASSESSED);
         assertThat(result.dealbreakers()).isEmpty();
+        assertThat(result.hardRules()).contains(unknown);
     }
 
     @Test
@@ -146,7 +153,9 @@ class FitServiceTest {
         FitReportResponse result = underTest.fitCheck(jobRequest);
 
         // then
+        assertThat(result.verdict()).isEqualTo(FitVerdict.ASSESSED);
         assertThat(result.dealbreakers()).isEmpty();
+        assertThat(result.hardRules()).isEmpty();
     }
 
     @Test

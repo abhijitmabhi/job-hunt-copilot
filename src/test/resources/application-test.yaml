@@ -2,6 +2,4 @@
 copilot:
   candidate:
     german-level: B1
-    cities: [Berlin]
     accepted-work-models: [HYBRID, REMOTE]
-    willing-to-relocate: false
