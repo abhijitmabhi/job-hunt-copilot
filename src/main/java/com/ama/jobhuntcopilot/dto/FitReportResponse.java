@@ -3,8 +3,13 @@ package com.ama.jobhuntcopilot.dto;
 import java.util.List;
 
 public record FitReportResponse(
-        Double score, List<RequirementMatch> requirementMatches, List<String> gaps, List<String> dealbreakers) {
+        FitVerdict verdict,
+        Double score,
+        List<RequirementMatch> requirementMatches,
+        List<String> gaps,
+        List<RuleResult> hardRules,
+        List<String> dealbreakers) {
     public static FitReportResponse dealbreakers(List<RuleResult> checkResults, List<String> dealbreakers) {
-        return new FitReportResponse(0.0, List.of(), List.of(), dealbreakers);
+        return new FitReportResponse(FitVerdict.DEAL_BREAKER, 0.0, List.of(), List.of(), checkResults, dealbreakers);
     }
 }
