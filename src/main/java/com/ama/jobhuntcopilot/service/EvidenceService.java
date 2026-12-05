@@ -15,7 +15,7 @@ public class EvidenceService {
     public List<RequirementEvidence> findEvidenceForRequirements(List<String> requirements, int topK) {
         return requirements.stream()
                 .map(requirement ->
-                        new RequirementEvidence(requirement, profileSearchService.search(requirement, topK)))
+                        new RequirementEvidence(requirement, profileSearchService.searchEvidence(requirement, topK)))
                 .toList();
     }
 }

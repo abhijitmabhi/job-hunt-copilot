@@ -28,8 +28,8 @@ class EvidenceServiceTest {
         ProfileMatch javaMatch1 = new ProfileMatch("Experience", "cv.md", 0.95, "Experienced in Java 17+");
         ProfileMatch javaMatch2 = new ProfileMatch("Skills", "skills.md", 0.90, "Proficient in Java 17+");
         ProfileMatch springMatch = new ProfileMatch("Projects", "cv.md", 0.80, "Built REST APIs with Spring Boot");
-        when(profileSearchService.search("Java 17+", 3)).thenReturn(List.of(javaMatch1, javaMatch2));
-        when(profileSearchService.search("Spring Boot", 3)).thenReturn(List.of(springMatch));
+        when(profileSearchService.searchEvidence("Java 17+", 3)).thenReturn(List.of(javaMatch1, javaMatch2));
+        when(profileSearchService.searchEvidence("Spring Boot", 3)).thenReturn(List.of(springMatch));
 
         // when
         List<RequirementEvidence> result = underTest.findEvidenceForRequirements(List.of("Java 17+", "Spring Boot"), 3);
@@ -44,7 +44,7 @@ class EvidenceServiceTest {
     @Test
     void shouldReturnEmptyMatchesWhenProfileHasNoEvidence() {
         // given
-        when(profileSearchService.search("Kubernetes", 3)).thenReturn(List.of());
+        when(profileSearchService.searchEvidence("Kubernetes", 3)).thenReturn(List.of());
 
         // when
         List<RequirementEvidence> result = underTest.findEvidenceForRequirements(List.of("Kubernetes"), 3);
@@ -59,7 +59,7 @@ class EvidenceServiceTest {
         underTest.findEvidenceForRequirements(List.of("Java 17+"), 5);
 
         // then
-        verify(profileSearchService).search("Java 17+", 5);
+        verify(profileSearchService).searchEvidence("Java 17+", 5);
     }
 
     @Test
