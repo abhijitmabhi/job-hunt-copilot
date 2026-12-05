@@ -20,18 +20,29 @@ public class ProfileSearchService {
         this.searchConfig = searchConfig;
     }
 
-    /** Search with the configured default threshold ({@code copilot.search.min-score}). */
+    public static final String PREFERENCES_SOURCE = "preferences.md";
+
+    private static final String PROFILE_FILTER = "type == '%s'".formatted(ProfileChunkRepository.TYPE_PROFILE);
+    private static final String EVIDENCE_FILTER = PROFILE_FILTER + " && source != '%s'".formatted(PREFERENCES_SOURCE);
+
     public List<ProfileMatch> search(String query, int topK) {
         return search(query, topK, searchConfig.minScore());
     }
 
     public List<ProfileMatch> search(String query, int topK, double minScore) {
+        return search(query, topK, minScore, PROFILE_FILTER);
+    }
+
+    public List<ProfileMatch> searchEvidence(String query, int topK) {
+        return search(query, topK, searchConfig.minScore(), EVIDENCE_FILTER);
+    }
+
+    private List<ProfileMatch> search(String query, int topK, double minScore, String filter) {
         List<Document> results = vectorStore.similaritySearch(SearchRequest.builder()
                 .query(query)
                 .topK(topK)
                 .similarityThreshold(minScore)
-                // only my profile; later the same table can also hold job posts
-                .filterExpression("type == '%s'".formatted(ProfileChunkRepository.TYPE_PROFILE))
+                .filterExpression(filter)
                 .build());
 
         return results.stream().map(ProfileSearchService::toMatch).toList();
