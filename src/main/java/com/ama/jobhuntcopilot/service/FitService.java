@@ -39,12 +39,11 @@ public class FitService {
                 .toList();
 
         if (!dealbreakers.isEmpty()) {
-            return FitReportResponse.dealbreakers(checkResults, dealbreakers);
-        } else {
-            List<String> mustHaves = jobDetails.mustHaves() == null ? List.of() : jobDetails.mustHaves();
-            List<RequirementEvidence> evidences = evidenceService.findEvidenceForRequirements(mustHaves, 3);
-
-            return FitReportResponse.assessed(checkResults, evidences);
+            return FitReportResponse.dealbreakers(jobDetails, checkResults, dealbreakers);
         }
+
+        List<String> mustHaves = jobDetails.mustHaves() == null ? List.of() : jobDetails.mustHaves();
+        List<RequirementEvidence> evidences = evidenceService.findEvidenceForRequirements(mustHaves, 3);
+        return FitReportResponse.assessed(jobDetails, checkResults, evidences);
     }
 }

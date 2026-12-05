@@ -53,6 +53,7 @@ class FitServiceTest {
             REMOTE,
             B2,
             true,
+            false,
             null,
             JUNIOR,
             List.of("Java", "Spring"),
@@ -84,6 +85,8 @@ class FitServiceTest {
         // then
         assertThat(result.verdict()).isEqualTo(FitVerdict.DEAL_BREAKER);
         assertThat(result.score()).isZero();
+        // location is shown even when a rule fails
+        assertThat(result.location()).isEqualTo("Berlin");
         assertThat(result.dealbreakers())
                 .containsExactly("german-language-level: Candidate's German level is B1, but the job requires B2");
         assertThat(result.hardRules()).containsExactlyElementsOf(ruleResults);
@@ -128,13 +131,15 @@ class FitServiceTest {
         // then
         assertThat(result.verdict()).isEqualTo(FitVerdict.ASSESSED);
         assertThat(result.requirementEvidences()).containsExactlyElementsOf(evidences);
+        assertThat(result.location()).isEqualTo("Berlin");
+        assertThat(result.workModel()).isEqualTo(REMOTE);
     }
 
     @Test
     void shouldSearchEvidenceWithEmptyListWhenJobHasNoMustHaves() {
         // given
         JobPostingResponse jobWithoutMustHaves = new JobPostingResponse(
-                "Software Engineer", "Tech Company", "Berlin", REMOTE, B2, true, null, JUNIOR, null, List.of());
+                "Software Engineer", "Tech Company", "Berlin", REMOTE, B2, true, false, null, JUNIOR, null, List.of());
         when(jobService.parseJobPosting(jobRequest)).thenReturn(jobWithoutMustHaves);
         when(hardRuleService.check(jobWithoutMustHaves, candidatePreferences)).thenReturn(List.of());
 
