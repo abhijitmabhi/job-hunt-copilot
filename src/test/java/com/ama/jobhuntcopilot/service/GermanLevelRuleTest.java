@@ -34,10 +34,20 @@ class GermanLevelRuleTest {
     }
 
     @Test
-    void shouldPassWhenGermanIsNotRequiredEvenIfLevelIsHigh() {
-        RuleResult result = rule.check(job(Cefr.C1, false), candidate(Cefr.B1));
+    void shouldPassWhenGermanBelowC1IsNotRequired() {
+        // "German B2 is a plus"
+        RuleResult result = rule.check(job(Cefr.B2, false), candidate(Cefr.B1));
 
         assertThat(result.status()).isEqualTo(RuleStatus.PASS);
+    }
+
+    @ParameterizedTest(name = "{0} counts as required even if worded softly")
+    @CsvSource({"C1", "C2", "NATIVE"})
+    void shouldTreatC1AndAboveAsRequired(Cefr level) {
+        RuleResult result = rule.check(job(level, false), candidate(Cefr.B1));
+
+        assertThat(result.status()).isEqualTo(RuleStatus.FAIL);
+        assertThat(result.reason()).isEqualTo("Requires German " + level + ", you have B1");
     }
 
     @Test
@@ -45,6 +55,30 @@ class GermanLevelRuleTest {
         RuleResult result = rule.check(job(Cefr.NONE, true), candidate(Cefr.B1));
 
         assertThat(result.status()).isEqualTo(RuleStatus.PASS);
+    }
+
+    @Test
+    void shouldExplainWhenGermanIsMentionedButNotRequired() {
+        RuleResult result = rule.check(job(Cefr.B2, false), candidate(Cefr.B1));
+
+        assertThat(result.reason()).isEqualTo("German B2 mentioned, but not required");
+    }
+
+    @Test
+    void shouldShowBothLevelsWhenPassing() {
+        RuleResult result = rule.check(job(Cefr.B1, true), candidate(Cefr.B2));
+
+        assertThat(result.reason()).isEqualTo("Requires German B1, you have B2");
+    }
+
+    @ParameterizedTest(name = "German {0} or English -> PASS")
+    @CsvSource({"B2", "C1", "NATIVE"})
+    void shouldPassWhenEnglishIsAcceptedInsteadOfGerman(Cefr level) {
+        // "fließend Deutsch oder Englisch"
+        RuleResult result = rule.check(job(level, true, true), candidate(Cefr.B1));
+
+        assertThat(result.status()).isEqualTo(RuleStatus.PASS);
+        assertThat(result.reason()).isEqualTo("German " + level + " or English accepted");
     }
 
     @Test
@@ -72,6 +106,10 @@ class GermanLevelRuleTest {
     }
 
     private static JobPostingResponse job(Cefr germanLevel, boolean germanRequired) {
+        return job(germanLevel, germanRequired, false);
+    }
+
+    private static JobPostingResponse job(Cefr germanLevel, boolean germanRequired, boolean englishAccepted) {
         return new JobPostingResponse(
                 "Java Developer",
                 "Company",
@@ -79,6 +117,7 @@ class GermanLevelRuleTest {
                 WorkModel.HYBRID,
                 germanLevel,
                 germanRequired,
+                englishAccepted,
                 null,
                 null,
                 List.of(),
