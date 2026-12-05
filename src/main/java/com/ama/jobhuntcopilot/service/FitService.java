@@ -41,7 +41,6 @@ public class FitService {
         if (!dealbreakers.isEmpty()) {
             return FitReportResponse.dealbreakers(checkResults, dealbreakers);
         } else {
-            // Evidence
             List<String> mustHaves = jobDetails.mustHaves() == null ? List.of() : jobDetails.mustHaves();
             List<RequirementEvidence> evidences = evidenceService.findEvidenceForRequirements(mustHaves, 3);
 

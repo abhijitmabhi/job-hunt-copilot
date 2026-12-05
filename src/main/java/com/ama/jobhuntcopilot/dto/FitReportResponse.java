@@ -5,6 +5,7 @@ import java.util.List;
 public record FitReportResponse(
         FitVerdict verdict,
         Double score,
+        // remove once requirementMatches are produced by LLM
         List<RequirementEvidence> requirementEvidences,
         List<RequirementMatch> requirementMatches,
         List<String> gaps,
