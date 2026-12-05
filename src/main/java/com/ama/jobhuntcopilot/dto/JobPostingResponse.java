@@ -10,6 +10,8 @@ public record JobPostingResponse(
         WorkModel workModel,
         Cefr germanLanguageLevel,
         boolean germanLanguageRequired,
+        // true if the posting accepts English instead of German, e.g. "fluent German or English"
+        boolean englishAccepted,
         BigDecimal salary,
         Seniority seniority,
         List<String> mustHaves,
