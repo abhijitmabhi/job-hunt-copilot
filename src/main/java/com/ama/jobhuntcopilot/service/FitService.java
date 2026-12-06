@@ -5,6 +5,7 @@ import com.ama.jobhuntcopilot.dto.FitReportResponse;
 import com.ama.jobhuntcopilot.dto.JobPostingResponse;
 import com.ama.jobhuntcopilot.dto.ParseJobRequest;
 import com.ama.jobhuntcopilot.dto.RequirementEvidence;
+import com.ama.jobhuntcopilot.dto.RequirementMatch;
 import com.ama.jobhuntcopilot.dto.RuleResult;
 import com.ama.jobhuntcopilot.dto.RuleStatus;
 import java.util.List;
@@ -16,16 +17,19 @@ public class FitService {
     private final CandidatePreferences candidatePreferences;
     private final HardRuleService hardRuleService;
     private final EvidenceService evidenceService;
+    private final FitJudgeService fitJudgeService;
 
     public FitService(
             JobService jobService,
             CandidatePreferences candidatePreferences,
             HardRuleService hardRuleService,
-            EvidenceService evidenceService) {
+            EvidenceService evidenceService,
+            FitJudgeService fitJudgeService) {
         this.jobService = jobService;
         this.candidatePreferences = candidatePreferences;
         this.hardRuleService = hardRuleService;
         this.evidenceService = evidenceService;
+        this.fitJudgeService = fitJudgeService;
     }
 
     public FitReportResponse fitCheck(ParseJobRequest job) {
@@ -44,6 +48,9 @@ public class FitService {
 
         List<String> mustHaves = jobDetails.mustHaves() == null ? List.of() : jobDetails.mustHaves();
         List<RequirementEvidence> evidences = evidenceService.findEvidenceForRequirements(mustHaves, 3);
-        return FitReportResponse.assessed(jobDetails, checkResults, evidences);
+
+        List<RequirementMatch> matches = fitJudgeService.judge(evidences);
+
+        return FitReportResponse.assessed(jobDetails, checkResults, evidences, matches);
     }
 }
