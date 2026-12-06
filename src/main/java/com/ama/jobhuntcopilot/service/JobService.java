@@ -8,6 +8,7 @@ import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.client.ResponseEntity;
 import org.springframework.ai.chat.metadata.Usage;
 import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
@@ -24,8 +25,8 @@ public class JobService {
     @Value("classpath:prompts/parse-job.st")
     private Resource parseJobPrompt;
 
-    public JobService(ChatClient.Builder chatClientBuilder, JobPostFetcher jobPostFetcher) {
-        this.chatClient = chatClientBuilder.build();
+    public JobService(@Qualifier("parserClient") ChatClient chatClient, JobPostFetcher jobPostFetcher) {
+        this.chatClient = chatClient;
         this.jobPostFetcher = jobPostFetcher;
     }
 

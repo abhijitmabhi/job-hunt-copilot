@@ -36,6 +36,9 @@ management:
         enabled: true
 
 copilot:
+  models:
+    parser: claude-haiku-5-5
+    judge: claude-sonnet-5-5
   profile:
     dir: ${COPILOT_PROFILE_DIR:file:./profile}
   search:
