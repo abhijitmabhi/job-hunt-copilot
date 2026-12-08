@@ -18,8 +18,10 @@ import com.ama.jobhuntcopilot.config.CandidatePreferences;
 import com.ama.jobhuntcopilot.dto.FitReportResponse;
 import com.ama.jobhuntcopilot.dto.FitVerdict;
 import com.ama.jobhuntcopilot.dto.JobPostingResponse;
+import com.ama.jobhuntcopilot.dto.MatchStatus;
 import com.ama.jobhuntcopilot.dto.ParseJobRequest;
 import com.ama.jobhuntcopilot.dto.RequirementEvidence;
+import com.ama.jobhuntcopilot.dto.RequirementMatch;
 import com.ama.jobhuntcopilot.dto.RuleResult;
 import com.ama.jobhuntcopilot.dto.RuleStatus;
 import java.math.BigDecimal;
@@ -42,6 +44,9 @@ class FitServiceTest {
     @Mock
     private EvidenceService evidenceService;
 
+    @Mock
+    private FitJudgeService fitJudgeService;
+
     private final CandidatePreferences candidatePreferences =
             new CandidatePreferences(B1, Set.of(REMOTE, HYBRID, ONSITE), BigDecimal.valueOf(60000));
 
@@ -63,7 +68,7 @@ class FitServiceTest {
 
     @BeforeEach
     void setUp() {
-        underTest = new FitService(jobService, candidatePreferences, hardRuleService, evidenceService);
+        underTest = new FitService(jobService, candidatePreferences, hardRuleService, evidenceService, fitJudgeService);
     }
 
     @Test
@@ -93,7 +98,7 @@ class FitServiceTest {
         assertThat(result.requirementMatches()).isEmpty();
         assertThat(result.gaps()).isEmpty();
         assertThat(result.requirementEvidences()).isEmpty();
-        verifyNoInteractions(evidenceService);
+        verifyNoInteractions(evidenceService, fitJudgeService);
     }
 
     @Test
@@ -119,11 +124,15 @@ class FitServiceTest {
         // given
         List<RequirementEvidence> evidences =
                 List.of(new RequirementEvidence("Java", List.of()), new RequirementEvidence("Spring", List.of()));
+        List<RequirementMatch> matches = List.of(
+                new RequirementMatch("Java", MatchStatus.MET, "5 years Java 17", "cv.md", "Profile shows Java 17"),
+                new RequirementMatch("Spring", MatchStatus.MISSING, null, null, "No Spring experience found"));
         when(jobService.parseJobPosting(jobRequest)).thenReturn(jobPostingResponse);
         when(hardRuleService.check(jobPostingResponse, candidatePreferences))
                 .thenReturn(List.of(new RuleResult("work-model", RuleStatus.PASS, "Candidate accepts remote work")));
         when(evidenceService.findEvidenceForRequirements(List.of("Java", "Spring"), 3))
                 .thenReturn(evidences);
+        when(fitJudgeService.judge(evidences)).thenReturn(matches);
 
         // when
         FitReportResponse result = underTest.fitCheck(jobRequest);
@@ -131,6 +140,7 @@ class FitServiceTest {
         // then
         assertThat(result.verdict()).isEqualTo(FitVerdict.ASSESSED);
         assertThat(result.requirementEvidences()).containsExactlyElementsOf(evidences);
+        assertThat(result.requirementMatches()).containsExactlyElementsOf(matches);
         assertThat(result.location()).isEqualTo("Berlin");
         assertThat(result.workModel()).isEqualTo(REMOTE);
     }
@@ -149,6 +159,7 @@ class FitServiceTest {
         // then
         verify(evidenceService).findEvidenceForRequirements(List.of(), 3);
         assertThat(result.requirementEvidences()).isEmpty();
+        assertThat(result.requirementMatches()).isEmpty();
     }
 
     @Test
@@ -215,6 +226,6 @@ class FitServiceTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("LLM unavailable");
         verify(hardRuleService, never()).check(any(), any());
-        verifyNoInteractions(evidenceService);
+        verifyNoInteractions(evidenceService, fitJudgeService);
     }
 }

@@ -2,14 +2,6 @@ package com.ama.jobhuntcopilot.dto;
 
 import java.util.List;
 
-/**
- * Result of a fit check.
- *
- * @param location where the job is, shown as information only (no rule checks it)
- * @param workModel onsite, hybrid or remote, shown as information only
- * @param requirementEvidences raw retrieval results per requirement; temporary, remove once requirementMatches are
- *     produced by the LLM
- */
 public record FitReportResponse(
         FitVerdict verdict,
         Double score,
@@ -36,14 +28,17 @@ public record FitReportResponse(
     }
 
     public static FitReportResponse assessed(
-            JobPostingResponse job, List<RuleResult> checkResults, List<RequirementEvidence> evidences) {
+            JobPostingResponse job,
+            List<RuleResult> checkResults,
+            List<RequirementEvidence> evidences,
+            List<RequirementMatch> requirementMatches) {
         return new FitReportResponse(
                 FitVerdict.ASSESSED,
                 0.0,
                 job.location(),
                 job.workModel(),
                 evidences,
-                List.of(),
+                requirementMatches,
                 List.of(),
                 checkResults,
                 List.of());
