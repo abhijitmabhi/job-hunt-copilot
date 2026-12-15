@@ -18,16 +18,18 @@ public class JobService {
     private static final Logger log = LoggerFactory.getLogger(JobService.class);
     private final ChatClient chatClient;
     private final JobPostFetcher jobPostFetcher;
+    private final Resource parseJobSystemPrompt;
+    private final Resource parseJobPrompt;
 
-    @Value("classpath:prompts/parse-job-system.st")
-    private Resource parseJobSystemPrompt;
-
-    @Value("classpath:prompts/parse-job.st")
-    private Resource parseJobPrompt;
-
-    public JobService(@Qualifier("parserClient") ChatClient chatClient, JobPostFetcher jobPostFetcher) {
+    public JobService(
+            @Qualifier("parserClient") ChatClient chatClient,
+            JobPostFetcher jobPostFetcher,
+            @Value("classpath:prompts/parse-job-system.st") Resource parseJobSystemPrompt,
+            @Value("classpath:prompts/parse-job.st") Resource parseJobPrompt) {
         this.chatClient = chatClient;
         this.jobPostFetcher = jobPostFetcher;
+        this.parseJobSystemPrompt = parseJobSystemPrompt;
+        this.parseJobPrompt = parseJobPrompt;
     }
 
     public JobPostingResponse parseJobPosting(ParseJobRequest jobPostingText) {
