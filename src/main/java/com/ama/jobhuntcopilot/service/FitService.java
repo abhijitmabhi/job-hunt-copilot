@@ -18,18 +18,21 @@ public class FitService {
     private final HardRuleService hardRuleService;
     private final EvidenceService evidenceService;
     private final FitJudgeService fitJudgeService;
+    private final QuoteService quoteService;
 
     public FitService(
             JobService jobService,
             CandidatePreferences candidatePreferences,
             HardRuleService hardRuleService,
             EvidenceService evidenceService,
-            FitJudgeService fitJudgeService) {
+            FitJudgeService fitJudgeService,
+            QuoteService quoteService) {
         this.jobService = jobService;
         this.candidatePreferences = candidatePreferences;
         this.hardRuleService = hardRuleService;
         this.evidenceService = evidenceService;
         this.fitJudgeService = fitJudgeService;
+        this.quoteService = quoteService;
     }
 
     public FitReportResponse fitCheck(ParseJobRequest job) {
@@ -49,8 +52,10 @@ public class FitService {
         List<String> mustHaves = jobDetails.mustHaves() == null ? List.of() : jobDetails.mustHaves();
         List<RequirementEvidence> evidences = evidenceService.findEvidenceForRequirements(mustHaves, 3);
 
-        List<RequirementMatch> matches = fitJudgeService.judge(evidences);
+        List<RequirementMatch> judged = fitJudgeService.judge(evidences);
 
-        return FitReportResponse.assessed(jobDetails, checkResults, evidences, matches);
+        List<RequirementMatch> verified = quoteService.verify(judged, evidences);
+
+        return FitReportResponse.assessed(jobDetails, checkResults, evidences, verified);
     }
 }

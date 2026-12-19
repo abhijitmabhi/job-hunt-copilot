@@ -20,6 +20,7 @@ import com.ama.jobhuntcopilot.dto.FitVerdict;
 import com.ama.jobhuntcopilot.dto.JobPostingResponse;
 import com.ama.jobhuntcopilot.dto.MatchStatus;
 import com.ama.jobhuntcopilot.dto.ParseJobRequest;
+import com.ama.jobhuntcopilot.dto.ProfileMatch;
 import com.ama.jobhuntcopilot.dto.RequirementEvidence;
 import com.ama.jobhuntcopilot.dto.RequirementMatch;
 import com.ama.jobhuntcopilot.dto.RuleResult;
@@ -35,21 +36,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 @ExtendWith(MockitoExtension.class)
 class FitServiceTest {
-    @Mock
-    HardRuleService hardRuleService;
-
-    @Mock
-    private JobService jobService;
-
-    @Mock
-    private EvidenceService evidenceService;
-
-    @Mock
-    private FitJudgeService fitJudgeService;
-
     private final CandidatePreferences candidatePreferences =
             new CandidatePreferences(B1, Set.of(REMOTE, HYBRID, ONSITE), BigDecimal.valueOf(60000));
-
     private final ParseJobRequest jobRequest = new ParseJobRequest("Some job posting text", null);
     private final JobPostingResponse jobPostingResponse = new JobPostingResponse(
             "Software Engineer",
@@ -64,11 +52,27 @@ class FitServiceTest {
             List.of("Java", "Spring"),
             List.of("Docker", "Kubernetes"));
 
+    @Mock
+    HardRuleService hardRuleService;
+
+    @Mock
+    private JobService jobService;
+
+    @Mock
+    private EvidenceService evidenceService;
+
+    @Mock
+    private FitJudgeService fitJudgeService;
+
+    @Mock
+    private QuoteService quoteService;
+
     private FitService underTest;
 
     @BeforeEach
     void setUp() {
-        underTest = new FitService(jobService, candidatePreferences, hardRuleService, evidenceService, fitJudgeService);
+        underTest = new FitService(
+                jobService, candidatePreferences, hardRuleService, evidenceService, fitJudgeService, quoteService);
     }
 
     @Test
@@ -81,6 +85,7 @@ class FitServiceTest {
                         "Candidate's German level is B1, but the job requires B2"),
                 new RuleResult("work-model", RuleStatus.PASS, "Candidate accepts remote work"),
                 new RuleResult("salary-floor", RuleStatus.PASS, "Candidate's salary expectation is met"));
+
         when(jobService.parseJobPosting(jobRequest)).thenReturn(jobPostingResponse);
         when(hardRuleService.check(jobPostingResponse, candidatePreferences)).thenReturn(ruleResults);
 
@@ -122,8 +127,13 @@ class FitServiceTest {
     @Test
     void shouldReturnEvidenceForMustHavesWhenNoDealbreakers() {
         // given
-        List<RequirementEvidence> evidences =
-                List.of(new RequirementEvidence("Java", List.of()), new RequirementEvidence("Spring", List.of()));
+        List<RequirementEvidence> evidences = List.of(
+                new RequirementEvidence(
+                        "Java",
+                        List.of(
+                                new ProfileMatch("cv.md", "Experience", 0.9, "5 years Java 17"),
+                                new ProfileMatch("skills.md", "Experience", 0.8, "JavaScript, React"))),
+                new RequirementEvidence("Spring", List.of()));
         List<RequirementMatch> matches = List.of(
                 new RequirementMatch("Java", MatchStatus.MET, "5 years Java 17", "cv.md", "Profile shows Java 17"),
                 new RequirementMatch("Spring", MatchStatus.MISSING, null, null, "No Spring experience found"));
@@ -133,6 +143,7 @@ class FitServiceTest {
         when(evidenceService.findEvidenceForRequirements(List.of("Java", "Spring"), 3))
                 .thenReturn(evidences);
         when(fitJudgeService.judge(evidences)).thenReturn(matches);
+        when(quoteService.verify(matches, evidences)).thenReturn(matches);
 
         // when
         FitReportResponse result = underTest.fitCheck(jobRequest);
@@ -227,5 +238,36 @@ class FitServiceTest {
                 .hasMessage("LLM unavailable");
         verify(hardRuleService, never()).check(any(), any());
         verifyNoInteractions(evidenceService, fitJudgeService);
+    }
+
+    @Test
+    void shouldDecreaseMatchingStatusWhenEvidenceIsNotFound() {
+        // given
+        List<RequirementEvidence> evidences = List.of(
+                new RequirementEvidence(
+                        "Java",
+                        List.of(
+                                new ProfileMatch("cv.md", "Experience", 0.9, "Java 17, Spring Boot"),
+                                new ProfileMatch("skills.md", "Experience", 0.8, "JavaScript, React"))),
+                new RequirementEvidence("Spring", List.of()));
+
+        when(jobService.parseJobPosting(jobRequest)).thenReturn(jobPostingResponse);
+        when(hardRuleService.check(jobPostingResponse, candidatePreferences)).thenReturn(List.of());
+        when(evidenceService.findEvidenceForRequirements(List.of("Java", "Spring"), 3))
+                .thenReturn(evidences);
+        when(fitJudgeService.judge(evidences))
+                .thenReturn(List.of(new RequirementMatch(
+                        "Java", MatchStatus.MET, "Senior Java Developer", "cv.md", "Profile shows Java 17")));
+        when(quoteService.verify(any(), any()))
+                .thenReturn(List.of(new RequirementMatch(
+                        "Java", MatchStatus.PARTIAL, "Senior Java Developer", "cv.md", "Quote not found in profile")));
+
+        // when
+        FitReportResponse result = underTest.fitCheck(jobRequest);
+
+        // then
+        assertThat(result.requirementMatches())
+                .contains(new RequirementMatch(
+                        "Java", MatchStatus.PARTIAL, "Senior Java Developer", "cv.md", "Quote not found in profile"));
     }
 }
