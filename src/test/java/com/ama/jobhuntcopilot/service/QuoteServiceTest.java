@@ -17,8 +17,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 class QuoteServiceTest {
     private static final ProfileMatch CV_EXPERIENCE =
             new ProfileMatch("Experience", "cv.md", 0.9, "Backend developer.\n5 years   of Java 17 and Spring Boot.");
-    private static final ProfileMatch SKILLS =
-            new ProfileMatch("Skills", "skills.md", 0.7, "Java, Kotlin, Docker");
+    private static final ProfileMatch SKILLS = new ProfileMatch("Skills", "skills.md", 0.7, "Java, Kotlin, Docker");
 
     private final QuoteService underTest = new QuoteService();
 
@@ -173,8 +172,7 @@ class QuoteServiceTest {
         List<RequirementMatch> result = underTest.verify(List.of(), List.of(evidence));
 
         // then
-        assertThat(result)
-                .containsExactly(new RequirementMatch("Java", MISSING, null, null, QuoteService.NOT_JUDGED));
+        assertThat(result).containsExactly(new RequirementMatch("Java", MISSING, null, null, QuoteService.NOT_JUDGED));
     }
 
     @Test
