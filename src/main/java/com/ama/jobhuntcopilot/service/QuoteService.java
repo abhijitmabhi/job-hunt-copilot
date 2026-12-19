@@ -39,7 +39,7 @@ public class QuoteService {
         return chunk.source() + " / " + chunk.title();
     }
 
-    static String normalize(String text) {
+    private static String normalize(String text) {
         return text == null
                 ? ""
                 : text.toLowerCase(Locale.ROOT).replaceAll("\\s+", " ").strip();
