@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 class FitScorerServiceTest {
     private final FitScorerService underTest = new FitScorerService();
 
+    // Score
     @Test
     void shouldCalculateFitScore100() {
         // Given
@@ -78,5 +79,45 @@ class FitScorerServiceTest {
 
         // Then
         assertThat(fitScore).isNull();
+    }
+
+    // Gaps
+    @Test
+    void shouldIdentifyGaps() {
+        // Given
+        List<RequirementMatch> matches = List.of(
+                new RequirementMatch("Requirement 1", MatchStatus.MET, "Evidence 1", "Source 1", "Title 1"),
+                new RequirementMatch("Requirement 2", MatchStatus.MISSING, "Evidence 2", "Source 2", "Title 2"),
+                new RequirementMatch("Requirement 3", MatchStatus.MISSING, "Evidence 3", "Source 3", "Title 3"));
+        // When
+        List<String> gaps = underTest.gaps(matches);
+
+        // Then
+        assertThat(gaps).containsExactly("Requirement 2", "Requirement 3");
+    }
+
+    @Test
+    void shouldNotIdentifyGapsWhenNoGapsArePresent() {
+        // Given
+        List<RequirementMatch> matches = List.of(
+                new RequirementMatch("Requirement 1", MatchStatus.MET, "Evidence 1", "Source 1", "Title 1"),
+                new RequirementMatch("Requirement 2", MatchStatus.MET, "Evidence 2", "Source 2", "Title 2"),
+                new RequirementMatch("Requirement 3", MatchStatus.MET, "Evidence 3", "Source 3", "Title 3"));
+        // When
+        List<String> gaps = underTest.gaps(matches);
+
+        // Then
+        assertThat(gaps).isEmpty();
+    }
+
+    @Test
+    void shouldReturnEmptyGapsWhenNoMatches() {
+        // Given
+        List<RequirementMatch> matches = List.of();
+        // When
+        List<String> gaps = underTest.gaps(matches);
+
+        // Then
+        assertThat(gaps).isEmpty();
     }
 }
