@@ -7,7 +7,6 @@ public record FitReportResponse(
         Double score,
         String location,
         WorkModel workModel,
-        List<RequirementEvidence> requirementEvidences,
         List<RequirementMatch> requirementMatches,
         List<String> gaps,
         List<RuleResult> hardRules,
@@ -22,7 +21,6 @@ public record FitReportResponse(
                 job.workModel(),
                 List.of(),
                 List.of(),
-                List.of(),
                 checkResults,
                 dealbreakers);
     }
@@ -30,16 +28,16 @@ public record FitReportResponse(
     public static FitReportResponse assessed(
             JobPostingResponse job,
             List<RuleResult> checkResults,
-            List<RequirementEvidence> evidences,
-            List<RequirementMatch> requirementMatches) {
+            List<RequirementMatch> requirementMatches,
+            Double score,
+            List<String> gaps) {
         return new FitReportResponse(
                 FitVerdict.ASSESSED,
-                0.0,
+                score,
                 job.location(),
                 job.workModel(),
-                evidences,
                 requirementMatches,
-                List.of(),
+                gaps,
                 checkResults,
                 List.of());
     }

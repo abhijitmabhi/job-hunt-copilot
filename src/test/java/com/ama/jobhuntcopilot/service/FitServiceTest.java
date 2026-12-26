@@ -67,12 +67,21 @@ class FitServiceTest {
     @Mock
     private QuoteService quoteService;
 
+    @Mock
+    private FitScorerService fitScorerService;
+
     private FitService underTest;
 
     @BeforeEach
     void setUp() {
         underTest = new FitService(
-                jobService, candidatePreferences, hardRuleService, evidenceService, fitJudgeService, quoteService);
+                jobService,
+                candidatePreferences,
+                hardRuleService,
+                evidenceService,
+                fitJudgeService,
+                quoteService,
+                fitScorerService);
     }
 
     @Test
@@ -102,8 +111,7 @@ class FitServiceTest {
         assertThat(result.hardRules()).containsExactlyElementsOf(ruleResults);
         assertThat(result.requirementMatches()).isEmpty();
         assertThat(result.gaps()).isEmpty();
-        assertThat(result.requirementEvidences()).isEmpty();
-        verifyNoInteractions(evidenceService, fitJudgeService);
+        verifyNoInteractions(evidenceService, fitJudgeService, quoteService, fitScorerService);
     }
 
     @Test
@@ -144,16 +152,19 @@ class FitServiceTest {
                 .thenReturn(evidences);
         when(fitJudgeService.judge(evidences)).thenReturn(matches);
         when(quoteService.verify(matches, evidences)).thenReturn(matches);
+        when(fitScorerService.score(matches)).thenReturn(50.0);
+        when(fitScorerService.gaps(matches)).thenReturn(List.of("Spring"));
 
         // when
         FitReportResponse result = underTest.fitCheck(jobRequest);
 
         // then
         assertThat(result.verdict()).isEqualTo(FitVerdict.ASSESSED);
-        assertThat(result.requirementEvidences()).containsExactlyElementsOf(evidences);
         assertThat(result.requirementMatches()).containsExactlyElementsOf(matches);
         assertThat(result.location()).isEqualTo("Berlin");
+        assertThat(result.gaps()).containsExactly("Spring");
         assertThat(result.workModel()).isEqualTo(REMOTE);
+        assertThat(result.score()).isEqualTo(50.0);
     }
 
     @Test
@@ -163,14 +174,19 @@ class FitServiceTest {
                 "Software Engineer", "Tech Company", "Berlin", REMOTE, B2, true, false, null, JUNIOR, null, List.of());
         when(jobService.parseJobPosting(jobRequest)).thenReturn(jobWithoutMustHaves);
         when(hardRuleService.check(jobWithoutMustHaves, candidatePreferences)).thenReturn(List.of());
+        when(fitScorerService.score(List.of())).thenReturn(null);
+        when(fitScorerService.gaps(List.of())).thenReturn(List.of());
 
         // when
         FitReportResponse result = underTest.fitCheck(jobRequest);
 
         // then
         verify(evidenceService).findEvidenceForRequirements(List.of(), 3);
-        assertThat(result.requirementEvidences()).isEmpty();
+        assertThat(result.verdict()).isEqualTo(FitVerdict.ASSESSED);
         assertThat(result.requirementMatches()).isEmpty();
+        // nothing to judge: no score, rather than a score of 0
+        assertThat(result.score()).isNull();
+        assertThat(result.gaps()).isEmpty();
     }
 
     @Test
@@ -237,37 +253,45 @@ class FitServiceTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("LLM unavailable");
         verify(hardRuleService, never()).check(any(), any());
-        verifyNoInteractions(evidenceService, fitJudgeService);
+        verifyNoInteractions(evidenceService, fitJudgeService, quoteService, fitScorerService);
     }
 
     @Test
-    void shouldDecreaseMatchingStatusWhenEvidenceIsNotFound() {
+    void shouldScoreAndFindGapsOnVerifiedMatchesNotJudgedMatches() {
         // given
         List<RequirementEvidence> evidences = List.of(
                 new RequirementEvidence(
                         "Java",
                         List.of(
-                                new ProfileMatch("cv.md", "Experience", 0.9, "Java 17, Spring Boot"),
-                                new ProfileMatch("skills.md", "Experience", 0.8, "JavaScript, React"))),
+                                new ProfileMatch("Experience", "cv.md", 0.9, "Java 17, Spring Boot"),
+                                new ProfileMatch("Experience", "skills.md", 0.8, "JavaScript, React"))),
                 new RequirementEvidence("Spring", List.of()));
+        // the judge claims MET for both, but neither quote is in the profile
+        List<RequirementMatch> judged = List.of(
+                new RequirementMatch("Java", MatchStatus.MET, "Senior Java Developer", "cv.md", "Profile shows Java"),
+                new RequirementMatch("Spring", MatchStatus.PARTIAL, "Spring Cloud", "cv.md", "Some Spring"));
+        List<RequirementMatch> verified = List.of(
+                new RequirementMatch(
+                        "Java", MatchStatus.PARTIAL, "Senior Java Developer", "cv.md", "Quote not found in profile"),
+                new RequirementMatch("Spring", MatchStatus.MISSING, null, null, "Quote not found in profile"));
 
         when(jobService.parseJobPosting(jobRequest)).thenReturn(jobPostingResponse);
         when(hardRuleService.check(jobPostingResponse, candidatePreferences)).thenReturn(List.of());
         when(evidenceService.findEvidenceForRequirements(List.of("Java", "Spring"), 3))
                 .thenReturn(evidences);
-        when(fitJudgeService.judge(evidences))
-                .thenReturn(List.of(new RequirementMatch(
-                        "Java", MatchStatus.MET, "Senior Java Developer", "cv.md", "Profile shows Java 17")));
-        when(quoteService.verify(any(), any()))
-                .thenReturn(List.of(new RequirementMatch(
-                        "Java", MatchStatus.PARTIAL, "Senior Java Developer", "cv.md", "Quote not found in profile")));
+        when(fitJudgeService.judge(evidences)).thenReturn(judged);
+        when(quoteService.verify(judged, evidences)).thenReturn(verified);
+        when(fitScorerService.score(verified)).thenReturn(25.0);
+        when(fitScorerService.gaps(verified)).thenReturn(List.of("Spring"));
 
         // when
         FitReportResponse result = underTest.fitCheck(jobRequest);
 
         // then
-        assertThat(result.requirementMatches())
-                .contains(new RequirementMatch(
-                        "Java", MatchStatus.PARTIAL, "Senior Java Developer", "cv.md", "Quote not found in profile"));
+        assertThat(result.requirementMatches()).containsExactlyElementsOf(verified);
+        assertThat(result.score()).isEqualTo(25.0);
+        assertThat(result.gaps()).containsExactly("Spring");
+        verify(fitScorerService, never()).score(judged);
+        verify(fitScorerService, never()).gaps(judged);
     }
 }

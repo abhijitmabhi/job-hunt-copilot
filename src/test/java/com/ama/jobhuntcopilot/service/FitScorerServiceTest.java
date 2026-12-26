@@ -81,6 +81,37 @@ class FitScorerServiceTest {
         assertThat(fitScore).isNull();
     }
 
+    @Test
+    void shouldRoundFitScoreToNearestWholeNumber() {
+        // Given: 2 of 3 met = 66.67
+        List<RequirementMatch> matches = List.of(
+                new RequirementMatch("Requirement 1", MatchStatus.MET, "Evidence 1", "Source 1", "Reasoning 1"),
+                new RequirementMatch("Requirement 2", MatchStatus.MET, "Evidence 2", "Source 2", "Reasoning 2"),
+                new RequirementMatch("Requirement 3", MatchStatus.MISSING, null, null, "Reasoning 3"));
+
+        // When
+        Double fitScore = underTest.score(matches);
+
+        // Then
+        assertThat(fitScore).isEqualTo(67.0);
+    }
+
+    @Test
+    void shouldRoundHalfFitScoreUp() {
+        // Given: 1 partial of 4 = 0.5 / 4 = 12.5
+        List<RequirementMatch> matches = List.of(
+                new RequirementMatch("Requirement 1", MatchStatus.PARTIAL, "Evidence 1", "Source 1", "Reasoning 1"),
+                new RequirementMatch("Requirement 2", MatchStatus.MISSING, null, null, "Reasoning 2"),
+                new RequirementMatch("Requirement 3", MatchStatus.MISSING, null, null, "Reasoning 3"),
+                new RequirementMatch("Requirement 4", MatchStatus.MISSING, null, null, "Reasoning 4"));
+
+        // When
+        Double fitScore = underTest.score(matches);
+
+        // Then
+        assertThat(fitScore).isEqualTo(13.0);
+    }
+
     // Gaps
     @Test
     void shouldIdentifyGaps() {
@@ -119,5 +150,34 @@ class FitScorerServiceTest {
 
         // Then
         assertThat(gaps).isEmpty();
+    }
+
+    @Test
+    void shouldNotTreatPartialMatchAsGap() {
+        // Given
+        List<RequirementMatch> matches = List.of(
+                new RequirementMatch("Requirement 1", MatchStatus.PARTIAL, "Evidence 1", "Source 1", "Reasoning 1"),
+                new RequirementMatch("Requirement 2", MatchStatus.MISSING, null, null, "Reasoning 2"));
+
+        // When
+        List<String> gaps = underTest.gaps(matches);
+
+        // Then
+        assertThat(gaps).containsExactly("Requirement 2");
+    }
+
+    @Test
+    void shouldKeepRequirementOrderInGaps() {
+        // Given
+        List<RequirementMatch> matches = List.of(
+                new RequirementMatch("Kubernetes", MatchStatus.MISSING, null, null, "Reasoning 1"),
+                new RequirementMatch("Java", MatchStatus.MET, "Evidence 2", "Source 2", "Reasoning 2"),
+                new RequirementMatch("AWS", MatchStatus.MISSING, null, null, "Reasoning 3"));
+
+        // When
+        List<String> gaps = underTest.gaps(matches);
+
+        // Then
+        assertThat(gaps).containsExactly("Kubernetes", "AWS");
     }
 }

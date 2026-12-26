@@ -19,6 +19,7 @@ public class FitService {
     private final EvidenceService evidenceService;
     private final FitJudgeService fitJudgeService;
     private final QuoteService quoteService;
+    private final FitScorerService fitScorerService;
 
     public FitService(
             JobService jobService,
@@ -26,13 +27,15 @@ public class FitService {
             HardRuleService hardRuleService,
             EvidenceService evidenceService,
             FitJudgeService fitJudgeService,
-            QuoteService quoteService) {
+            QuoteService quoteService,
+            FitScorerService fitScorerService) {
         this.jobService = jobService;
         this.candidatePreferences = candidatePreferences;
         this.hardRuleService = hardRuleService;
         this.evidenceService = evidenceService;
         this.fitJudgeService = fitJudgeService;
         this.quoteService = quoteService;
+        this.fitScorerService = fitScorerService;
     }
 
     public FitReportResponse fitCheck(ParseJobRequest job) {
@@ -56,6 +59,9 @@ public class FitService {
 
         List<RequirementMatch> verified = quoteService.verify(judged, evidences);
 
-        return FitReportResponse.assessed(jobDetails, checkResults, evidences, verified);
+        Double score = fitScorerService.score(verified);
+        List<String> gaps = fitScorerService.gaps(verified);
+
+        return FitReportResponse.assessed(jobDetails, checkResults, verified, score, gaps);
     }
 }
