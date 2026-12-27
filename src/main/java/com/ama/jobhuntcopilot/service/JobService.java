@@ -2,11 +2,12 @@ package com.ama.jobhuntcopilot.service;
 
 import com.ama.jobhuntcopilot.dto.JobPostingResponse;
 import com.ama.jobhuntcopilot.dto.ParseJobRequest;
+import com.ama.jobhuntcopilot.exception.LlmResponseException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.client.ResponseEntity;
-import org.springframework.ai.chat.metadata.Usage;
+import org.springframework.ai.chat.metadata.ChatResponseMetadata;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
@@ -44,16 +45,24 @@ public class JobService {
                 .call()
                 .responseEntity(JobPostingResponse.class);
 
-        assert result.response() != null;
-        Usage usage = result.response().getMetadata().getUsage();
+        ChatResponse response = result.response();
 
-        log.info(
-                "parse-job: model={}, promptTokens={}, completionTokens={}, totalTokens={}",
-                result.response().getMetadata().getModel(),
-                usage.getPromptTokens(),
-                usage.getCompletionTokens(),
-                usage.getTotalTokens());
+        if (response != null) {
+            ChatResponseMetadata metadata = response.getMetadata();
+            log.info(
+                    "parse-job: model={}, promptTokens={}, completionTokens={}, totalTokens={}",
+                    metadata.getModel(),
+                    metadata.getUsage().getPromptTokens(),
+                    metadata.getUsage().getCompletionTokens(),
+                    metadata.getUsage().getTotalTokens());
+        }
 
-        return result.entity();
+        JobPostingResponse job = result.entity();
+
+        if (job == null) {
+            throw new LlmResponseException("Parser returned no result");
+        }
+
+        return job;
     }
 }

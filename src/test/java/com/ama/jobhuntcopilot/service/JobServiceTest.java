@@ -12,6 +12,7 @@ import com.ama.jobhuntcopilot.dto.JobPostingResponse;
 import com.ama.jobhuntcopilot.dto.ParseJobRequest;
 import com.ama.jobhuntcopilot.dto.Seniority;
 import com.ama.jobhuntcopilot.dto.WorkModel;
+import com.ama.jobhuntcopilot.exception.LlmResponseException;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -190,11 +191,12 @@ class JobServiceTest {
     }
 
     @Test
-    void shouldReturnNullWhenModelReturnsNullEntity() {
+    void shouldFailWhenModelReturnsNoEntity() {
         reply("null");
 
-        assertThat(underTest.parseJobPosting(new ParseJobRequest("Java role", null)))
-                .isNull();
+        assertThatThrownBy(() -> underTest.parseJobPosting(new ParseJobRequest("Java role", null)))
+                .isInstanceOf(LlmResponseException.class)
+                .hasMessage("Parser returned no result");
     }
 
     @Test

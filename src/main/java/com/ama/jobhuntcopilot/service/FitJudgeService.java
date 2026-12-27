@@ -4,8 +4,8 @@ import com.ama.jobhuntcopilot.dto.Judgement;
 import com.ama.jobhuntcopilot.dto.ProfileMatch;
 import com.ama.jobhuntcopilot.dto.RequirementEvidence;
 import com.ama.jobhuntcopilot.dto.RequirementMatch;
+import com.ama.jobhuntcopilot.exception.LlmResponseException;
 import java.util.List;
-import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;
@@ -56,7 +56,10 @@ public class FitJudgeService {
                     metadata.getUsage().getTotalTokens());
         }
 
-        Judgement judgement = Objects.requireNonNull(result.entity(), "Judge returned no result");
+        Judgement judgement = result.entity();
+        if (judgement == null) {
+            throw new LlmResponseException("Judge returned no result");
+        }
         List<RequirementMatch> matches = judgement.matches() == null ? List.of() : judgement.matches();
         if (matches.size() != evidences.size()) {
             log.warn("fit-judge: expected {} matches, got {}", evidences.size(), matches.size());
