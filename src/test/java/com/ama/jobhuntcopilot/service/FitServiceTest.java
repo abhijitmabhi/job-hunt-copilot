@@ -139,8 +139,8 @@ class FitServiceTest {
                 new RequirementEvidence(
                         "Java",
                         List.of(
-                                new ProfileMatch("cv.md", "Experience", 0.9, "5 years Java 17"),
-                                new ProfileMatch("skills.md", "Experience", 0.8, "JavaScript, React"))),
+                                new ProfileMatch("Experience", "cv.md", 0.9, "5 years Java 17"),
+                                new ProfileMatch("Experience", "skills.md", 0.8, "JavaScript, React"))),
                 new RequirementEvidence("Spring", List.of()));
         List<RequirementMatch> matches = List.of(
                 new RequirementMatch("Java", MatchStatus.MET, "5 years Java 17", "cv.md", "Profile shows Java 17"),

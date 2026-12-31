@@ -3,6 +3,7 @@ package com.ama.jobhuntcopilot.service;
 import com.ama.jobhuntcopilot.dto.JobPostingResponse;
 import com.ama.jobhuntcopilot.dto.ParseJobRequest;
 import com.ama.jobhuntcopilot.exception.LlmResponseException;
+import com.ama.jobhuntcopilot.repository.JobPostingRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;
@@ -33,11 +34,17 @@ public class JobService {
         this.parseJobPrompt = parseJobPrompt;
     }
 
-    public JobPostingResponse parseJobPosting(ParseJobRequest jobPostingText) {
-        String jobPost = jobPostingText.text() != null && !jobPostingText.text().isBlank()
-                ? jobPostingText.text()
-                : jobPostFetcher.fetchText(jobPostingText.url());
+    public JobPostingResponse parseJobPosting(ParseJobRequest request) {
+        return parse(loadText(request));
+    }
 
+    public String loadText(ParseJobRequest request) {
+        return request.text() != null && !request.text().isBlank()
+                ? request.text()
+                : jobPostFetcher.fetchText(request.url());
+    }
+
+    public JobPostingResponse parse(String jobPost) {
         ResponseEntity<ChatResponse, JobPostingResponse> result = chatClient
                 .prompt()
                 .system(parseJobSystemPrompt)
