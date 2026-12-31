@@ -4,6 +4,15 @@ spring:
   config:
     import: optional:${COPILOT_PROFILE_DIR:file:./profile}/candidate.yaml
 
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    # vector_store (created by Spring AI) already exists, so start the history at 0 and let V1 run
+    baseline-on-migrate: true
+    baseline-version: 0
+
   ai:
     model:
       chat: anthropic
