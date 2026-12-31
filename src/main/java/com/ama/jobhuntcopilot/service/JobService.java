@@ -4,7 +4,6 @@ import com.ama.jobhuntcopilot.dto.JobPostingResponse;
 import com.ama.jobhuntcopilot.dto.ParseJobRequest;
 import com.ama.jobhuntcopilot.entity.JobPosting;
 import com.ama.jobhuntcopilot.exception.LlmResponseException;
-import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;
@@ -39,26 +38,26 @@ public class JobService {
     }
 
     public JobPostingResponse parseJobPosting(ParseJobRequest request) {
-        String jobPost = loadText(request);
-        String contentHash = JobPostHasher.hash(jobPost);
-        Optional<JobPosting> existingJobPost = fitReportService.findJob(contentHash);
-
-        if (existingJobPost.isPresent()) {
-            log.info("Found existing job posting with content hash");
-            return existingJobPost.get().getParsed();
-        } else {
-            log.info("No existing job posting found with content hash");
-            return parse(jobPost);
-        }
+        return findOrParse(request).getParsed();
     }
 
-    public String loadText(ParseJobRequest request) {
+    private JobPosting findOrParse(ParseJobRequest request) {
+        String jobPost = loadText(request);
+        String contentHash = JobPostHasher.hash(jobPost);
+
+        return fitReportService
+                .findJob(contentHash)
+                .orElseGet(() ->
+                        fitReportService.saveJob(new JobPosting(contentHash, request.url(), jobPost, parse(jobPost))));
+    }
+
+    private String loadText(ParseJobRequest request) {
         return request.text() != null && !request.text().isBlank()
                 ? request.text()
                 : jobPostFetcher.fetchText(request.url());
     }
 
-    public JobPostingResponse parse(String jobPost) {
+    private JobPostingResponse parse(String jobPost) {
         ResponseEntity<ChatResponse, JobPostingResponse> result = chatClient
                 .prompt()
                 .system(parseJobSystemPrompt)

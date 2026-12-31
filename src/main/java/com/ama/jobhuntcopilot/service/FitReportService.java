@@ -1,14 +1,12 @@
 package com.ama.jobhuntcopilot.service;
 
 import com.ama.jobhuntcopilot.dto.FitReportResponse;
-import com.ama.jobhuntcopilot.dto.JobPostingResponse;
 import com.ama.jobhuntcopilot.entity.FitReport;
 import com.ama.jobhuntcopilot.entity.JobPosting;
 import com.ama.jobhuntcopilot.repository.FitReportRepository;
 import com.ama.jobhuntcopilot.repository.JobPostingRepository;
 import java.util.Optional;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class FitReportService {
@@ -24,10 +22,11 @@ public class FitReportService {
         return jobPostingRepository.findByContentHash(contentHash);
     }
 
-    @Transactional
-    public FitReport saveFitReport(
-            String jobText, String url, JobPostingResponse parsed, FitReportResponse report, String judgeModel) {
-        // TODO: Check if a FitReport already exists for the given job posting and handle accordingly
-        throw new UnsupportedOperationException("Not implemented yet");
+    public JobPosting saveJob(JobPosting job) {
+        return this.jobPostingRepository.save(job);
+    }
+
+    public FitReport saveFitReport(JobPosting job, FitReportResponse report, String judgeModel) {
+        return this.fitReportRepository.save(new FitReport(job, report, judgeModel));
     }
 }

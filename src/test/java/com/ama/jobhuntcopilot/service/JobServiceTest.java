@@ -2,7 +2,9 @@ package com.ama.jobhuntcopilot.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.AdditionalAnswers.returnsFirstArg;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -64,6 +66,9 @@ class JobServiceTest {
     @Captor
     private ArgumentCaptor<Prompt> prompt;
 
+    @Captor
+    private ArgumentCaptor<JobPosting> savedJob;
+
     private JobService underTest;
 
     @BeforeEach
@@ -81,6 +86,7 @@ class JobServiceTest {
     @Test
     void shouldUseTextAndNotFetchWhenTextIsProvided() {
         // given
+        saveReturnsPosting();
         reply(FULL_JSON);
 
         // when
@@ -94,6 +100,7 @@ class JobServiceTest {
     @Test
     void shouldPreferTextOverUrlWhenBothAreProvided() {
         // given
+        saveReturnsPosting();
         reply(FULL_JSON);
 
         // when
@@ -109,6 +116,7 @@ class JobServiceTest {
     @ValueSource(strings = {"", " ", "\t\n  "})
     void shouldFetchFromUrlWhenTextIsNullOrBlank(String text) {
         // given
+        saveReturnsPosting();
         when(jobPostFetcher.fetchText(URL)).thenReturn(FETCHED_TEXT);
         reply(FULL_JSON);
 
@@ -160,11 +168,13 @@ class JobServiceTest {
         // then
         assertThat(result).isSameAs(stored);
         verifyNoInteractions(chatModel);
+        verify(fitReportService, never()).saveJob(any());
     }
 
     @Test
     void shouldLookUpPostingByContentHashBeforeParsing() {
         // given
+        saveReturnsPosting();
         reply(FULL_JSON);
         String text = "Senior Java Developer at Acme";
 
@@ -179,6 +189,7 @@ class JobServiceTest {
     @Test
     void shouldLookUpFetchedPostingByContentNotByUrl() {
         // given
+        saveReturnsPosting();
         when(jobPostFetcher.fetchText(URL)).thenReturn(FETCHED_TEXT);
         reply(FULL_JSON);
 
@@ -189,11 +200,91 @@ class JobServiceTest {
         verify(fitReportService).findJob(JobPostHasher.hash(FETCHED_TEXT));
     }
 
+    // --- saving new postings ---
+
+    @Test
+    void shouldSaveNewPostingWithHashTextAndParsedResult() {
+        // given
+        saveReturnsPosting();
+        reply(FULL_JSON);
+        String text = "Senior Java Developer at Acme";
+
+        // when
+        JobPostingResponse result = underTest.parseJobPosting(new ParseJobRequest(text, null));
+
+        // then
+        verify(fitReportService).saveJob(savedJob.capture());
+        JobPosting saved = savedJob.getValue();
+        assertThat(saved.getContentHash()).isEqualTo(JobPostHasher.hash(text));
+        assertThat(saved.getSourceText()).isEqualTo(text);
+        assertThat(saved.getSourceUrl()).isNull();
+        assertThat(saved.getParsed()).isSameAs(result);
+        assertThat(saved.getTitle()).isEqualTo("Senior Java Developer");
+        assertThat(saved.getCompany()).isEqualTo("Acme GmbH");
+    }
+
+    @Test
+    void shouldSaveFetchedTextAndUrlForFetchedPosting() {
+        // given
+        saveReturnsPosting();
+        when(jobPostFetcher.fetchText(URL)).thenReturn(FETCHED_TEXT);
+        reply(FULL_JSON);
+
+        // when
+        underTest.parseJobPosting(new ParseJobRequest(null, URL));
+
+        // then
+        verify(fitReportService).saveJob(savedJob.capture());
+        assertThat(savedJob.getValue().getSourceText()).isEqualTo(FETCHED_TEXT);
+        assertThat(savedJob.getValue().getSourceUrl()).isEqualTo(URL);
+        assertThat(savedJob.getValue().getContentHash()).isEqualTo(JobPostHasher.hash(FETCHED_TEXT));
+    }
+
+    @Test
+    void shouldReturnParsedResultOfSavedPosting() {
+        // given
+        reply(FULL_JSON);
+        JobPostingResponse fromDatabase = new JobPostingResponse(
+                "Saved title", null, null, null, null, false, true, null, null, List.of(), List.of());
+        when(fitReportService.saveJob(any(JobPosting.class)))
+                .thenAnswer(invocation -> new JobPosting("hash", null, "text", fromDatabase));
+
+        // when
+        JobPostingResponse result = underTest.parseJobPosting(new ParseJobRequest("Java role", null));
+
+        // then
+        assertThat(result).isSameAs(fromDatabase);
+    }
+
+    @Test
+    void shouldNotSaveWhenModelReturnsNoEntity() {
+        // given
+        reply("null");
+
+        // when / then
+        assertThatThrownBy(() -> underTest.parseJobPosting(new ParseJobRequest("Java role", null)))
+                .isInstanceOf(LlmResponseException.class);
+        verify(fitReportService, never()).saveJob(any());
+    }
+
+    @Test
+    void shouldNotSaveWhenModelFails() {
+        // given
+        when(chatModel.getOptions()).thenReturn(ChatOptions.builder().build());
+        when(chatModel.call(any(Prompt.class))).thenThrow(new IllegalStateException("model unavailable"));
+
+        // when / then
+        assertThatThrownBy(() -> underTest.parseJobPosting(new ParseJobRequest("Java role", null)))
+                .isInstanceOf(IllegalStateException.class);
+        verify(fitReportService, never()).saveJob(any());
+    }
+
     // --- prompt construction ---
 
     @Test
     void shouldSendSystemPromptAndRenderedUserPrompt() {
         // given
+        saveReturnsPosting();
         reply(FULL_JSON);
 
         // when
@@ -208,6 +299,7 @@ class JobServiceTest {
     @Test
     void shouldPassPostingWithTemplateCharactersThroughVerbatim() {
         // given
+        saveReturnsPosting();
         reply(FULL_JSON);
         String posting = "Use {braces} and <angle> brackets, $dollar and \\backslash";
 
@@ -223,6 +315,7 @@ class JobServiceTest {
     @Test
     void shouldMapAllFieldsFromModelResponse() {
         // given
+        saveReturnsPosting();
         reply(FULL_JSON);
 
         // when
@@ -247,6 +340,7 @@ class JobServiceTest {
     @Test
     void shouldLeaveMissingNullableFieldsAsNull() {
         // given
+        saveReturnsPosting();
         reply("{\"title\": \"Developer\", \"germanLanguageRequired\": false, \"englishAccepted\": true}");
 
         // when
@@ -323,6 +417,7 @@ class JobServiceTest {
     @Test
     void shouldReturnEntityWhenResponseCarriesUsageMetadata() {
         // given
+        saveReturnsPosting();
         ChatResponseMetadata metadata = ChatResponseMetadata.builder()
                 .model("claude-test")
                 .usage(new DefaultUsage(120, 45))
@@ -334,6 +429,11 @@ class JobServiceTest {
 
         // then
         assertThat(result.title()).isEqualTo("Senior Java Developer");
+    }
+
+    // behave like the repository: saving returns the saved posting
+    private void saveReturnsPosting() {
+        when(fitReportService.saveJob(any(JobPosting.class))).then(returnsFirstArg());
     }
 
     private String sentUserText() {
