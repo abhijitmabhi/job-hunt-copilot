@@ -12,10 +12,12 @@ import com.ama.jobhuntcopilot.dto.JobPostingResponse;
 import com.ama.jobhuntcopilot.dto.ParseJobRequest;
 import com.ama.jobhuntcopilot.dto.Seniority;
 import com.ama.jobhuntcopilot.dto.WorkModel;
+import com.ama.jobhuntcopilot.entity.JobPosting;
 import com.ama.jobhuntcopilot.exception.LlmResponseException;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -56,6 +58,9 @@ class JobServiceTest {
     @Mock
     private JobPostFetcher jobPostFetcher;
 
+    @Mock
+    private FitReportService fitReportService;
+
     @Captor
     private ArgumentCaptor<Prompt> prompt;
 
@@ -67,27 +72,34 @@ class JobServiceTest {
                 ChatClient.builder(chatModel).build(),
                 jobPostFetcher,
                 resource("You are a job posting parser."),
-                resource("Job posting:\n---\n{jobPost}\n---"));
+                resource("Job posting:\n---\n{jobPost}\n---"),
+                fitReportService);
     }
 
     // --- choosing the input source ---
 
     @Test
     void shouldUseTextAndNotFetchWhenTextIsProvided() {
+        // given
         reply(FULL_JSON);
 
+        // when
         underTest.parseJobPosting(new ParseJobRequest("Senior Java Developer at Acme", null));
 
+        // then
         verifyNoInteractions(jobPostFetcher);
         assertThat(sentUserText()).contains("Senior Java Developer at Acme");
     }
 
     @Test
     void shouldPreferTextOverUrlWhenBothAreProvided() {
+        // given
         reply(FULL_JSON);
 
+        // when
         underTest.parseJobPosting(new ParseJobRequest("Pasted posting", URL));
 
+        // then
         verifyNoInteractions(jobPostFetcher);
         assertThat(sentUserText()).contains("Pasted posting").doesNotContain(FETCHED_TEXT);
     }
@@ -96,34 +108,98 @@ class JobServiceTest {
     @NullSource
     @ValueSource(strings = {"", " ", "\t\n  "})
     void shouldFetchFromUrlWhenTextIsNullOrBlank(String text) {
+        // given
         when(jobPostFetcher.fetchText(URL)).thenReturn(FETCHED_TEXT);
         reply(FULL_JSON);
 
+        // when
         underTest.parseJobPosting(new ParseJobRequest(text, URL));
 
+        // then
         verify(jobPostFetcher).fetchText(URL);
         assertThat(sentUserText()).contains(FETCHED_TEXT);
     }
 
     @Test
     void shouldPropagateFetchFailureWithoutCallingModel() {
+        // given
         when(jobPostFetcher.fetchText(URL))
                 .thenThrow(new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Could not fetch job posting"));
 
+        // when / then
         assertThatThrownBy(() -> underTest.parseJobPosting(new ParseJobRequest(null, URL)))
                 .isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("Could not fetch job posting");
         verifyNoInteractions(chatModel);
     }
 
+    // --- reusing known postings ---
+
+    @Test
+    void shouldReturnStoredResultWithoutCallingModelWhenPostingIsKnown() {
+        // given
+        String text = "Senior Java Developer at Acme";
+        String hash = JobPostHasher.hash(text);
+        JobPostingResponse stored = new JobPostingResponse(
+                "Stored Java Developer",
+                "Acme GmbH",
+                "Berlin",
+                WorkModel.REMOTE,
+                Cefr.B1,
+                false,
+                true,
+                null,
+                Seniority.SENIOR,
+                List.of("Java"),
+                List.of());
+        when(fitReportService.findJob(hash)).thenReturn(Optional.of(new JobPosting(hash, null, text, stored)));
+
+        // when
+        JobPostingResponse result = underTest.parseJobPosting(new ParseJobRequest(text, null));
+
+        // then
+        assertThat(result).isSameAs(stored);
+        verifyNoInteractions(chatModel);
+    }
+
+    @Test
+    void shouldLookUpPostingByContentHashBeforeParsing() {
+        // given
+        reply(FULL_JSON);
+        String text = "Senior Java Developer at Acme";
+
+        // when
+        underTest.parseJobPosting(new ParseJobRequest(text, null));
+
+        // then
+        verify(fitReportService).findJob(JobPostHasher.hash(text));
+        verify(chatModel).call(any(Prompt.class));
+    }
+
+    @Test
+    void shouldLookUpFetchedPostingByContentNotByUrl() {
+        // given
+        when(jobPostFetcher.fetchText(URL)).thenReturn(FETCHED_TEXT);
+        reply(FULL_JSON);
+
+        // when
+        underTest.parseJobPosting(new ParseJobRequest(null, URL));
+
+        // then
+        verify(fitReportService).findJob(JobPostHasher.hash(FETCHED_TEXT));
+    }
+
     // --- prompt construction ---
 
     @Test
     void shouldSendSystemPromptAndRenderedUserPrompt() {
+        // given
         reply(FULL_JSON);
 
+        // when
         underTest.parseJobPosting(new ParseJobRequest("Java role", null));
 
+        // then
         verify(chatModel).call(prompt.capture());
         assertThat(prompt.getValue().getSystemMessage().getText()).startsWith("You are a job posting parser.");
         assertThat(sentUserText()).startsWith("Job posting:\n---\nJava role\n---");
@@ -131,11 +207,14 @@ class JobServiceTest {
 
     @Test
     void shouldPassPostingWithTemplateCharactersThroughVerbatim() {
+        // given
         reply(FULL_JSON);
         String posting = "Use {braces} and <angle> brackets, $dollar and \\backslash";
 
+        // when
         underTest.parseJobPosting(new ParseJobRequest(posting, null));
 
+        // then
         assertThat(sentUserText()).contains(posting);
     }
 
@@ -143,10 +222,13 @@ class JobServiceTest {
 
     @Test
     void shouldMapAllFieldsFromModelResponse() {
+        // given
         reply(FULL_JSON);
 
+        // when
         JobPostingResponse result = underTest.parseJobPosting(new ParseJobRequest("Java role", null));
 
+        // then
         assertThat(result)
                 .isEqualTo(new JobPostingResponse(
                         "Senior Java Developer",
@@ -164,10 +246,13 @@ class JobServiceTest {
 
     @Test
     void shouldLeaveMissingNullableFieldsAsNull() {
+        // given
         reply("{\"title\": \"Developer\", \"germanLanguageRequired\": false, \"englishAccepted\": true}");
 
+        // when
         JobPostingResponse result = underTest.parseJobPosting(new ParseJobRequest("Java role", null));
 
+        // then
         assertThat(result.title()).isEqualTo("Developer");
         assertThat(result.company()).isNull();
         assertThat(result.location()).isNull();
@@ -184,16 +269,20 @@ class JobServiceTest {
     // Jackson 3 fails on missing primitives by default, so the model must always send both booleans
     @Test
     void shouldFailWhenModelOmitsPrimitiveBooleanFields() {
+        // given
         reply("{\"title\": \"Developer\"}");
 
+        // when / then
         assertThatThrownBy(() -> underTest.parseJobPosting(new ParseJobRequest("Java role", null)))
                 .hasStackTraceContaining("germanLanguageRequired");
     }
 
     @Test
     void shouldFailWhenModelReturnsNoEntity() {
+        // given
         reply("null");
 
+        // when / then
         assertThatThrownBy(() -> underTest.parseJobPosting(new ParseJobRequest("Java role", null)))
                 .isInstanceOf(LlmResponseException.class)
                 .hasMessage("Parser returned no result");
@@ -201,25 +290,31 @@ class JobServiceTest {
 
     @Test
     void shouldFailWhenModelReturnsMalformedJson() {
+        // given
         reply("this is not json");
 
+        // when / then
         assertThatThrownBy(() -> underTest.parseJobPosting(new ParseJobRequest("Java role", null)))
                 .isInstanceOf(RuntimeException.class);
     }
 
     @Test
     void shouldFailWhenModelReturnsUnknownEnumValue() {
+        // given
         reply("{\"title\": \"Developer\", \"workModel\": \"SPACE\"}");
 
+        // when / then
         assertThatThrownBy(() -> underTest.parseJobPosting(new ParseJobRequest("Java role", null)))
                 .isInstanceOf(RuntimeException.class);
     }
 
     @Test
     void shouldPropagateModelFailure() {
+        // given
         when(chatModel.getOptions()).thenReturn(ChatOptions.builder().build());
         when(chatModel.call(any(Prompt.class))).thenThrow(new IllegalStateException("model unavailable"));
 
+        // when / then
         assertThatThrownBy(() -> underTest.parseJobPosting(new ParseJobRequest("Java role", null)))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("model unavailable");
@@ -227,14 +322,17 @@ class JobServiceTest {
 
     @Test
     void shouldReturnEntityWhenResponseCarriesUsageMetadata() {
+        // given
         ChatResponseMetadata metadata = ChatResponseMetadata.builder()
                 .model("claude-test")
                 .usage(new DefaultUsage(120, 45))
                 .build();
         reply(new ChatResponse(List.of(new Generation(new AssistantMessage(FULL_JSON))), metadata));
 
+        // when
         JobPostingResponse result = underTest.parseJobPosting(new ParseJobRequest("Java role", null));
 
+        // then
         assertThat(result.title()).isEqualTo("Senior Java Developer");
     }
 
