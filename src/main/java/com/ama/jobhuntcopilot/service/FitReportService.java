@@ -35,4 +35,8 @@ public class FitReportService {
     public List<FitReportSummary> getFitReports() {
         return fitReportRepository.findSummaries();
     }
+
+    public FitReportSummary findReportById(Long id) {
+        return fitReportRepository.findSummaryById(id).orElse(null);
+    }
 }
