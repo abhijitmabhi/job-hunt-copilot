@@ -7,7 +7,6 @@ import java.util.Optional;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
-import org.springframework.data.repository.query.Param;
 
 public interface FitReportRepository extends JpaRepository<FitReport, Long> {
 
@@ -21,5 +20,5 @@ public interface FitReportRepository extends JpaRepository<FitReport, Long> {
     List<FitReportSummary> findSummaries();
 
     @EntityGraph(attributePaths = {"jobPosting"})
-    Optional<FitReport> findDetailsById(@Param("id") Long id);
+    Optional<FitReport> findDetailsById(Long id);
 }
