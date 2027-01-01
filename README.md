@@ -1,9 +1,15 @@
 # Job Hunt Copilot
 
-Turns a job posting into structured data with Claude and makes my profile searchable by meaning (RAG).
-This is the base for the next step: checking how well a job fits my profile.
+Checks how well a job posting fits my profile, and shows the evidence for every answer.
 
-**Stack:** Java 25, Spring Boot 4.2, Spring AI 2.1, Claude (Anthropic API), Ollama (`nomic-embed-text`), PostgreSQL + pgvector.
+- **Parse:** Claude Haiku turns a posting (text or URL) into structured data.
+- **Search:** my profile is searchable by meaning (RAG with local embeddings).
+- **Judge:** Claude Sonnet compares each must-have with the profile text that was found. Java code then checks that every quote is really in that text.
+- **Save:** postings and fit reports are stored in Postgres, so the same posting is parsed only once.
+
+**Stack:** Java 25, Spring Boot 4.2, Spring AI 2.1, Claude (Anthropic API), Ollama (`nomic-embed-text`), PostgreSQL + pgvector, Flyway.
+
+New to the AI terms? See the [AI glossary](docs/ai-glossary.md).
 
 ## Architecture
 
@@ -14,11 +20,11 @@ Who uses the app and which external systems it talks to.
 flowchart LR
     me(["👤 <b>Job seeker</b><br/>pastes job posts,<br/>maintains profile files"])
     app["<b>Job Hunt Copilot</b><br/>Spring Boot app"]
-    claude["<b>Anthropic API</b><br/>Claude Haiku<br/><i>external</i>"]
+    claude["<b>Anthropic API</b><br/>Claude Haiku + Sonnet<br/><i>external</i>"]
     sites["<b>Job sites</b><br/>career pages<br/><i>external</i>"]
 
     me -- "REST / JSON" --> app
-    app -- "parse posting<br/>(HTTPS)" --> claude
+    app -- "parse posting, judge fit<br/>(HTTPS)" --> claude
     app -- "fetch posting by URL<br/>(HTTPS)" --> sites
 
     classDef person fill:#08427b,color:#fff,stroke:#052e56
@@ -41,17 +47,17 @@ flowchart LR
         files[("<b>profile/*.md</b><br/>CV, projects,<br/>stories, preferences")]
         subgraph docker["Docker Compose"]
             ollama["<b>Ollama</b><br/>nomic-embed-text:v1.5<br/>text → 768-dim vector<br/>:11434"]
-            pg[("<b>PostgreSQL + pgvector</b><br/>vector_store table<br/>HNSW · cosine<br/>:5434")]
+            pg[("<b>PostgreSQL + pgvector</b><br/>vector_store (HNSW · cosine)<br/>job_posting, fit_report<br/>:5434")]
         end
     end
 
-    claude["<b>Anthropic API</b><br/>claude-haiku-5-5"]
+    claude["<b>Anthropic API</b><br/>claude-haiku-5-5 (parse)<br/>claude-sonnet-5-5 (judge)"]
     sites["<b>Job sites</b>"]
 
     me -- "HTTP" --> app
     app -- "reads" --> files
     app -- "embed text" --> ollama
-    app -- "store / search chunks<br/>(JDBC)" --> pg
+    app -- "chunks, postings, reports<br/>(JDBC / JPA)" --> pg
     app -- "chat + structured output" --> claude
     app -- "jsoup GET" --> sites
 
@@ -71,17 +77,26 @@ flowchart LR
 flowchart TB
     subgraph web["Controllers"]
         jc["JobController<br/>POST /api/jobs/parse"]
+        fc["FitController<br/>POST /api/fit/check<br/>GET /api/fit/reports<br/>GET /api/fit/reports/{id}"]
         pc["ProfileController<br/>POST /api/profile/ingest<br/>GET /api/profile/search"]
     end
 
     subgraph svc["Services"]
-        js["JobService<br/>prompt + structured output"]
+        js["JobService<br/>find by hash or parse"]
         jf["JobPostFetcher<br/>jsoup"]
-        is["IngestService<br/>read → chunk → load"]
+        fs["FitService<br/>runs the fit check"]
+        hr["HardRuleService<br/>deal-breakers"]
+        es["EvidenceService<br/>profile text per must-have"]
+        fj["FitJudgeService<br/>prompt + structured output"]
+        qs["QuoteService<br/>verifies quotes"]
+        sc["FitScorerService<br/>score + gaps"]
+        fr["FitReportService<br/>stores and reads jobs + reports"]
         ss["ProfileSearchService<br/>similarity search"]
+        is["IngestService<br/>read → chunk → load"]
     end
 
     subgraph data["Data access"]
+        jpa["JobPostingRepository<br/>FitReportRepository<br/>Spring Data JPA"]
         vs["VectorStore<br/>(Spring AI PgVectorStore)"]
         repo["ProfileChunkRepository<br/>JdbcClient SQL"]
     end
@@ -89,21 +104,37 @@ flowchart TB
     cc["ChatClient<br/>(Spring AI)"]
 
     jc --> js
-    js --> jf
-    js --> cc
+    fc --> fs
+    fc --> fr
     pc --> is
     pc --> ss
+
+    fs --> js
+    fs --> hr
+    fs --> es
+    fs --> fj
+    fs --> qs
+    fs --> sc
+    fs --> fr
+
+    js --> jf
+    js --> cc
+    js --> fr
+    fj --> cc
+    es --> ss
+    fr --> jpa
+    ss --> vs
     is --> vs
     is --> repo
-    ss --> vs
 
     cc -.-> claude["Anthropic API"]
     vs -.-> ollama["Ollama"]
-    vs -.-> pg[("pgvector")]
+    vs -.-> pg[("PostgreSQL + pgvector")]
     repo -.-> pg
+    jpa -.-> pg
 ```
 
-`VectorStore` handles embedding + insert + similarity search. `ProfileChunkRepository` holds the SQL the `VectorStore` API doesn't offer (existence check, precise deletes).
+`VectorStore` handles embedding + insert + similarity search. `ProfileChunkRepository` holds the SQL the `VectorStore` API doesn't offer (existence check, precise deletes). Flyway creates `job_posting` and `fit_report`; Spring AI creates `vector_store`.
 
 ## Flows
 
@@ -115,7 +146,8 @@ sequenceDiagram
     participant C as JobController
     participant S as JobService
     participant F as JobPostFetcher
-    participant AI as Claude (Anthropic API)
+    participant DB as Postgres
+    participant AI as Claude Haiku
 
     U->>C: { text } or { url }
     C->>C: validate (text ≤ 50k, valid URL, one of both)
@@ -124,11 +156,58 @@ sequenceDiagram
         S->>F: fetchText(url)
         F-->>S: page text (≤ 50k chars)
     end
-    S->>AI: system prompt (rules) + user prompt (posting)
-    AI-->>S: JSON matching JobPosting
-    S->>S: log token usage
-    S-->>U: JobPosting
+    S->>S: SHA-256 of the normalized text
+    S->>DB: find posting by hash
+    alt known posting
+        DB-->>S: stored result (no LLM call)
+    else new posting
+        S->>AI: system prompt (rules) + user prompt (posting)
+        AI-->>S: JSON matching JobPostingResponse
+        S->>DB: save posting + parsed result
+    end
+    S-->>U: JobPostingResponse
 ```
+
+### Check the fit: `POST /api/fit/check`
+
+```mermaid
+sequenceDiagram
+    actor U as Job seeker
+    participant F as FitService
+    participant J as JobService
+    participant E as EvidenceService
+    participant AI as Claude Sonnet
+    participant DB as Postgres
+
+    U->>F: { text } or { url }
+    F->>J: findOrParse
+    J-->>F: posting (stored or newly parsed)
+    F->>F: check hard rules (German level)
+    alt a rule fails
+        F->>DB: save report
+        F-->>U: DEAL_BREAKER + reasons
+    else no rule fails
+        F->>E: search profile, top 3 chunks per must-have
+        E-->>F: evidence
+        F->>AI: must-haves + evidence
+        AI-->>F: MET / PARTIAL / MISSING + quote
+        F->>F: verify quotes, calculate score + gaps
+        F->>DB: save report + judge model
+        F-->>U: ASSESSED + score, matches, gaps
+    end
+```
+
+- **Rules before AI:** a deal-breaker stops the check before the judge is called, so it costs nothing extra.
+- **Quotes are verified in Java:** if a quote isn't in the evidence, `MET` becomes `PARTIAL` and `PARTIAL` becomes `MISSING`.
+- **The score is calculated in Java, not by the LLM:** the average of `MET` = 1, `PARTIAL` = 0.5 and `MISSING` = 0, as 0–100. It is `null` if the posting has no must-haves.
+- **Every check saves a new report**, because the profile may have changed since the last one. Only the parsed posting is reused.
+
+### Read saved reports
+
+| Endpoint | Returns |
+|---|---|
+| `GET /api/fit/reports` | Short list, newest first: title, company, verdict, score |
+| `GET /api/fit/reports/{id}` | Full report with matches, quotes and gaps; `404` if the id is unknown |
 
 ### Ingest the profile: `POST /api/profile/ingest`
 Safe to run any number of times. Per Markdown file:
@@ -187,7 +266,19 @@ The default `minScore` of 0.55 was measured: irrelevant queries scored up to 0.5
 
 ## Run it
 
-Needs Docker and a JDK 25. `bootRun` starts Postgres and Ollama from `compose.yaml`.
+Needs Docker, a JDK 25 and an Anthropic API key. `bootRun` starts Postgres and Ollama from `compose.yaml`.
+
+Put your profile in `./profile` (git-ignored): Markdown files with `##` headings, plus a `candidate.yaml` for the hard rules:
+
+```yaml
+copilot:
+  candidate:
+    german-level: B2
+    accepted-work-models: [REMOTE, HYBRID]
+    salary-floor: 60000
+```
+
+Only the German level is checked so far.
 
 ```bash
 export ANTHROPIC_API_KEY=...
@@ -195,17 +286,28 @@ export ANTHROPIC_API_KEY=...
 ```
 
 ```bash
-# parse a job posting
-curl -X POST localhost:8080/api/jobs/parse \
+# 1. ingest the Markdown files in ./profile
+curl -X POST localhost:8080/api/profile/ingest
+
+# 2. check how well a job fits
+curl -X POST localhost:8080/api/fit/check \
   -H 'Content-Type: application/json' \
   -d '{"text": "Senior Java Developer (m/w/d) ..."}'
 
-# ingest the Markdown files in ./profile (git-ignored)
-curl -X POST localhost:8080/api/profile/ingest
+# 3. read the saved reports
+curl localhost:8080/api/fit/reports
+curl localhost:8080/api/fit/reports/1
 
-# search the profile
+# only parse a posting, or only search the profile
+curl -X POST localhost:8080/api/jobs/parse \
+  -H 'Content-Type: application/json' \
+  -d '{"url": "https://example.com/jobs/123"}'
 curl 'localhost:8080/api/profile/search?q=kafka'
 ```
+
+## Privacy
+
+Embeddings are created locally with Ollama. The fit check sends the job's must-haves and the matching profile excerpts to the Anthropic API. The `profile/` folder is never committed.
 
 ## Build
 
