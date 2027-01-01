@@ -1,6 +1,7 @@
 package com.ama.jobhuntcopilot.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -18,6 +19,7 @@ import com.ama.jobhuntcopilot.dto.Seniority;
 import com.ama.jobhuntcopilot.dto.WorkModel;
 import com.ama.jobhuntcopilot.entity.FitReport;
 import com.ama.jobhuntcopilot.entity.JobPosting;
+import com.ama.jobhuntcopilot.exception.FitReportNotFoundException;
 import com.ama.jobhuntcopilot.repository.FitReportRepository;
 import com.ama.jobhuntcopilot.repository.JobPostingRepository;
 import java.time.Instant;
@@ -46,6 +48,7 @@ class FitReportServiceTest {
             List.of("Java", "CSS3"),
             List.of());
     private static final List<RuleResult> RULES = List.of(new RuleResult("German", RuleStatus.PASS, "B1 is enough"));
+    private final JobPosting job = new JobPosting("hash-1", null, "Java Developer at Acme", PARSED);
 
     @Mock
     private JobPostingRepository jobPostingRepository;
@@ -55,8 +58,6 @@ class FitReportServiceTest {
 
     @Captor
     private ArgumentCaptor<FitReport> savedReport;
-
-    private final JobPosting job = new JobPosting("hash-1", null, "Java Developer at Acme", PARSED);
 
     private FitReportService underTest;
 
@@ -195,14 +196,13 @@ class FitReportServiceTest {
     }
 
     @Test
-    void shouldReturnNullWhenReportIsUnknown() {
+    void shouldThrowFitReportNotFoundExceptionWhenFitReportIsUnknown() {
         // given
         when(fitReportRepository.findSummaryById(99L)).thenReturn(Optional.empty());
 
-        // when
-        FitReportSummary result = underTest.findReportById(99L);
-
-        // then
-        assertThat(result).isNull();
+        // when & then
+        assertThatThrownBy(() -> underTest.findReportById(99L))
+                .isInstanceOf(FitReportNotFoundException.class)
+                .hasMessageContaining("Fit report not found for id: 99");
     }
 }

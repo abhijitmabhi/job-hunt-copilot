@@ -4,6 +4,7 @@ import com.ama.jobhuntcopilot.dto.FitReportResponse;
 import com.ama.jobhuntcopilot.dto.FitReportSummary;
 import com.ama.jobhuntcopilot.entity.FitReport;
 import com.ama.jobhuntcopilot.entity.JobPosting;
+import com.ama.jobhuntcopilot.exception.FitReportNotFoundException;
 import com.ama.jobhuntcopilot.repository.FitReportRepository;
 import com.ama.jobhuntcopilot.repository.JobPostingRepository;
 import java.util.List;
@@ -37,6 +38,8 @@ public class FitReportService {
     }
 
     public FitReportSummary findReportById(Long id) {
-        return fitReportRepository.findSummaryById(id).orElse(null);
+        return fitReportRepository
+                .findSummaryById(id)
+                .orElseThrow(() -> new FitReportNotFoundException("Fit report not found for id: " + id));
     }
 }
