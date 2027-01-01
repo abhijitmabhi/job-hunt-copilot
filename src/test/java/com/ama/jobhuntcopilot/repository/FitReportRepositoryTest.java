@@ -22,16 +22,16 @@ import java.math.BigDecimal;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.transaction.annotation.Transactional;
 
+// Starts only JPA, Flyway and the datasource (no AI clients, no web layer); each test rolls back.
+// replace = NONE: use the Testcontainers Postgres instead of swapping in an embedded database.
+@DataJpaTest
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Import(TestcontainersConfiguration.class)
-@SpringBootTest
-@ActiveProfiles("test")
-@Transactional
 class FitReportRepositoryTest {
     private static final JobPostingResponse PARSED = new JobPostingResponse(
             "Java Developer",
@@ -139,6 +139,30 @@ class FitReportRepositoryTest {
         assertThat(newest.createdAt()).isNotNull();
         assertThat(summaries.getLast().title()).isEqualTo("Java Developer");
         assertThat(summaries.getLast().score()).isEqualTo(80.0);
+    }
+
+    @Test
+    void shouldFindSummaryById() {
+        JobPosting job = jobPostings.save(new JobPosting("hash-1", null, "Java job", PARSED));
+        Long id = fitReports
+                .save(new FitReport(
+                        job, FitReportResponse.assessed(PARSED, RULES, List.of(), 80.0, List.of()), "claude-test"))
+                .getId();
+        flushAndClear();
+
+        FitReportSummary summary = fitReports.findSummaryById(id).orElseThrow();
+
+        assertThat(summary.id()).isEqualTo(id);
+        assertThat(summary.title()).isEqualTo("Java Developer");
+        assertThat(summary.company()).isEqualTo("Acme");
+        assertThat(summary.verdict()).isEqualTo(FitVerdict.ASSESSED);
+        assertThat(summary.score()).isEqualTo(80.0);
+        assertThat(summary.createdAt()).isNotNull();
+    }
+
+    @Test
+    void shouldReturnEmptySummaryForUnknownId() {
+        assertThat(fitReports.findSummaryById(-1L)).isEmpty();
     }
 
     @Test

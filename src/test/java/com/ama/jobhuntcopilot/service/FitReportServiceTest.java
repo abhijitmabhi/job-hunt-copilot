@@ -179,4 +179,30 @@ class FitReportServiceTest {
         assertThat(result).containsExactlyElementsOf(summaries);
         verifyNoInteractions(jobPostingRepository);
     }
+
+    @Test
+    void shouldFindReportSummaryById() {
+        // given
+        FitReportSummary summary =
+                new FitReportSummary(1L, "Java Developer", "Acme GmbH", FitVerdict.ASSESSED, 80.0, Instant.now());
+        when(fitReportRepository.findSummaryById(1L)).thenReturn(Optional.of(summary));
+
+        // when
+        FitReportSummary result = underTest.findReportById(1L);
+
+        // then
+        assertThat(result).isSameAs(summary);
+    }
+
+    @Test
+    void shouldReturnNullWhenReportIsUnknown() {
+        // given
+        when(fitReportRepository.findSummaryById(99L)).thenReturn(Optional.empty());
+
+        // when
+        FitReportSummary result = underTest.findReportById(99L);
+
+        // then
+        assertThat(result).isNull();
+    }
 }
