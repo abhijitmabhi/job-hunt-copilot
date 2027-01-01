@@ -1,10 +1,12 @@
 package com.ama.jobhuntcopilot.service;
 
 import com.ama.jobhuntcopilot.dto.FitReportResponse;
+import com.ama.jobhuntcopilot.dto.FitReportSummary;
 import com.ama.jobhuntcopilot.entity.FitReport;
 import com.ama.jobhuntcopilot.entity.JobPosting;
 import com.ama.jobhuntcopilot.repository.FitReportRepository;
 import com.ama.jobhuntcopilot.repository.JobPostingRepository;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.stereotype.Service;
 
@@ -26,7 +28,11 @@ public class FitReportService {
         return this.jobPostingRepository.save(job);
     }
 
-    public FitReport saveFitReport(JobPosting job, FitReportResponse report, String judgeModel) {
-        return this.fitReportRepository.save(new FitReport(job, report, judgeModel));
+    public void saveFitReport(JobPosting job, FitReportResponse report, String judgeModel) {
+        this.fitReportRepository.save(new FitReport(job, report, judgeModel));
+    }
+
+    public List<FitReportSummary> getFitReports() {
+        return fitReportRepository.findSummaries();
     }
 }

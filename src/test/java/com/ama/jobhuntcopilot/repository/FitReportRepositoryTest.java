@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.ama.jobhuntcopilot.TestcontainersConfiguration;
 import com.ama.jobhuntcopilot.dto.Cefr;
 import com.ama.jobhuntcopilot.dto.FitReportResponse;
+import com.ama.jobhuntcopilot.dto.FitReportSummary;
 import com.ama.jobhuntcopilot.dto.FitVerdict;
 import com.ama.jobhuntcopilot.dto.JobPostingResponse;
 import com.ama.jobhuntcopilot.dto.MatchStatus;
@@ -106,6 +107,43 @@ class FitReportRepositoryTest {
         assertThat(loaded.getScore()).isNull();
         assertThat(loaded.getJudgeModel()).isNull();
         assertThat(loaded.getRequirementMatches()).isEmpty();
+    }
+
+    @Test
+    void shouldListSummariesNewestFirstWithJobTitleAndCompany() {
+        JobPosting java = jobPostings.save(new JobPosting("hash-1", null, "Java job", PARSED));
+        JobPosting kotlin = jobPostings.save(new JobPosting(
+                "hash-2",
+                null,
+                "Kotlin job",
+                new JobPostingResponse(
+                        "Kotlin Developer", "Beta", null, null, null, false, true, null, null, List.of(), List.of())));
+        Long first = fitReports
+                .save(new FitReport(
+                        java, FitReportResponse.assessed(PARSED, RULES, List.of(), 80.0, List.of()), "claude-test"))
+                .getId();
+        Long second = fitReports
+                .save(new FitReport(
+                        kotlin, FitReportResponse.dealbreakers(PARSED, RULES, List.of("German: B1 < B2")), null))
+                .getId();
+        flushAndClear();
+
+        List<FitReportSummary> summaries = fitReports.findSummaries();
+
+        assertThat(summaries).extracting(FitReportSummary::id).containsExactly(second, first);
+        FitReportSummary newest = summaries.getFirst();
+        assertThat(newest.title()).isEqualTo("Kotlin Developer");
+        assertThat(newest.company()).isEqualTo("Beta");
+        assertThat(newest.verdict()).isEqualTo(FitVerdict.DEAL_BREAKER);
+        assertThat(newest.score()).isZero();
+        assertThat(newest.createdAt()).isNotNull();
+        assertThat(summaries.getLast().title()).isEqualTo("Java Developer");
+        assertThat(summaries.getLast().score()).isEqualTo(80.0);
+    }
+
+    @Test
+    void shouldReturnNoSummariesWhenThereAreNoReports() {
+        assertThat(fitReports.findSummaries()).isEmpty();
     }
 
     private FitReport saveAndReload(FitReportResponse report, String judgeModel) {
