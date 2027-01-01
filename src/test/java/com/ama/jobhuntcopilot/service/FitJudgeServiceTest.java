@@ -11,6 +11,7 @@ import com.ama.jobhuntcopilot.dto.MatchStatus;
 import com.ama.jobhuntcopilot.dto.ProfileMatch;
 import com.ama.jobhuntcopilot.dto.RequirementEvidence;
 import com.ama.jobhuntcopilot.dto.RequirementMatch;
+import com.ama.jobhuntcopilot.exception.LlmResponseException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -107,7 +108,7 @@ class FitJudgeServiceTest {
         reply("null");
 
         assertThatThrownBy(() -> underTest.judge(evidences))
-                .isInstanceOf(NullPointerException.class)
+                .isInstanceOf(LlmResponseException.class)
                 .hasMessage("Judge returned no result");
     }
 
