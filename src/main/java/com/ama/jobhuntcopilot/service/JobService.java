@@ -41,7 +41,7 @@ public class JobService {
         return findOrParse(request).getParsed();
     }
 
-    private JobPosting findOrParse(ParseJobRequest request) {
+    public JobPosting findOrParse(ParseJobRequest request) {
         String jobPost = loadText(request);
         String contentHash = JobPostHasher.hash(jobPost);
 

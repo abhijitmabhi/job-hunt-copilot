@@ -1,6 +1,7 @@
 package com.ama.jobhuntcopilot.service;
 
 import com.ama.jobhuntcopilot.config.CandidatePreferences;
+import com.ama.jobhuntcopilot.config.ModelConfig;
 import com.ama.jobhuntcopilot.dto.FitReportResponse;
 import com.ama.jobhuntcopilot.dto.JobPostingResponse;
 import com.ama.jobhuntcopilot.dto.ParseJobRequest;
@@ -8,6 +9,7 @@ import com.ama.jobhuntcopilot.dto.RequirementEvidence;
 import com.ama.jobhuntcopilot.dto.RequirementMatch;
 import com.ama.jobhuntcopilot.dto.RuleResult;
 import com.ama.jobhuntcopilot.dto.RuleStatus;
+import com.ama.jobhuntcopilot.entity.JobPosting;
 import java.util.List;
 import org.springframework.stereotype.Service;
 
@@ -20,6 +22,8 @@ public class FitService {
     private final FitJudgeService fitJudgeService;
     private final QuoteService quoteService;
     private final FitScorerService fitScorerService;
+    private final FitReportService fitReportService;
+    private final ModelConfig modelConfig;
 
     public FitService(
             JobService jobService,
@@ -28,7 +32,9 @@ public class FitService {
             EvidenceService evidenceService,
             FitJudgeService fitJudgeService,
             QuoteService quoteService,
-            FitScorerService fitScorerService) {
+            FitScorerService fitScorerService,
+            FitReportService fitReportService,
+            ModelConfig modelConfig) {
         this.jobService = jobService;
         this.candidatePreferences = candidatePreferences;
         this.hardRuleService = hardRuleService;
@@ -36,10 +42,13 @@ public class FitService {
         this.fitJudgeService = fitJudgeService;
         this.quoteService = quoteService;
         this.fitScorerService = fitScorerService;
+        this.fitReportService = fitReportService;
+        this.modelConfig = modelConfig;
     }
 
     public FitReportResponse fitCheck(ParseJobRequest job) {
-        JobPostingResponse jobDetails = jobService.parseJobPosting(job);
+        JobPosting posting = jobService.findOrParse(job);
+        JobPostingResponse jobDetails = posting.getParsed();
 
         List<RuleResult> checkResults = hardRuleService.check(jobDetails, candidatePreferences);
 
@@ -49,7 +58,10 @@ public class FitService {
                 .toList();
 
         if (!dealbreakers.isEmpty()) {
-            return FitReportResponse.dealbreakers(jobDetails, checkResults, dealbreakers);
+            FitReportResponse report = FitReportResponse.dealbreakers(jobDetails, checkResults, dealbreakers);
+            fitReportService.saveFitReport(posting, report, null);
+
+            return report;
         }
 
         List<String> mustHaves = jobDetails.mustHaves() == null ? List.of() : jobDetails.mustHaves();
@@ -62,6 +74,9 @@ public class FitService {
         Double score = fitScorerService.score(verified);
         List<String> gaps = fitScorerService.gaps(verified);
 
-        return FitReportResponse.assessed(jobDetails, checkResults, verified, score, gaps);
+        FitReportResponse report = FitReportResponse.assessed(jobDetails, checkResults, verified, score, gaps);
+        fitReportService.saveFitReport(posting, report, modelConfig.judge());
+
+        return report;
     }
 }
