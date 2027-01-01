@@ -4,6 +4,7 @@ import com.ama.jobhuntcopilot.dto.FitReportSummary;
 import com.ama.jobhuntcopilot.entity.FitReport;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -19,12 +20,6 @@ public interface FitReportRepository extends JpaRepository<FitReport, Long> {
             """)
     List<FitReportSummary> findSummaries();
 
-    @Query("""
-            select new com.ama.jobhuntcopilot.dto.FitReportSummary(
-                r.id, j.title, j.company, r.verdict, r.score, r.createdAt)
-            from FitReport r
-            join r.jobPosting j
-            where r.id = :id
-            """)
-    Optional<FitReportSummary> findSummaryById(@Param("id") Long id);
+    @EntityGraph(attributePaths = {"jobPosting"})
+    Optional<FitReport> findDetailsById(@Param("id") Long id);
 }

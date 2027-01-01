@@ -7,6 +7,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.ama.jobhuntcopilot.dto.Cefr;
+import com.ama.jobhuntcopilot.dto.FitReportDetails;
 import com.ama.jobhuntcopilot.dto.FitReportResponse;
 import com.ama.jobhuntcopilot.dto.FitReportSummary;
 import com.ama.jobhuntcopilot.dto.FitVerdict;
@@ -182,23 +183,45 @@ class FitReportServiceTest {
     }
 
     @Test
-    void shouldFindReportSummaryById() {
+    void shouldMapReportAndJobPostingToDetails() {
         // given
-        FitReportSummary summary =
-                new FitReportSummary(1L, "Java Developer", "Acme GmbH", FitVerdict.ASSESSED, 80.0, Instant.now());
-        when(fitReportRepository.findSummaryById(1L)).thenReturn(Optional.of(summary));
+        List<RequirementMatch> matches = List.of(
+                new RequirementMatch("Java", MatchStatus.MET, "Java 17", "cv.md / Experience", "Uses Java"),
+                new RequirementMatch("CSS3", MatchStatus.MISSING, null, null, "No evidence"));
+        FitReportResponse report = FitReportResponse.assessed(PARSED, RULES, matches, 50.0, List.of("CSS3"));
+        JobPosting posting = new JobPosting("hash-1", "https://jobs.example.com/1", "Java Developer at Acme", PARSED);
+        when(fitReportRepository.findDetailsById(1L))
+                .thenReturn(Optional.of(new FitReport(posting, report, "judge-model")));
 
         // when
-        FitReportSummary result = underTest.findReportById(1L);
+        FitReportDetails result = underTest.findReportById(1L);
 
         // then
-        assertThat(result).isSameAs(summary);
+        assertThat(result.title()).isEqualTo("Java Developer");
+        assertThat(result.company()).isEqualTo("Acme GmbH");
+        assertThat(result.sourceUrl()).isEqualTo("https://jobs.example.com/1");
+        assertThat(result.judgeModel()).isEqualTo("judge-model");
+        assertThat(result.report()).isEqualTo(report);
+    }
+
+    @Test
+    void shouldKeepNullJudgeModelForDealbreakerReport() {
+        // given
+        FitReportResponse report = FitReportResponse.dealbreakers(PARSED, RULES, List.of("German: B1 < B2"));
+        when(fitReportRepository.findDetailsById(2L)).thenReturn(Optional.of(new FitReport(job, report, null)));
+
+        // when
+        FitReportDetails result = underTest.findReportById(2L);
+
+        // then
+        assertThat(result.judgeModel()).isNull();
+        assertThat(result.report()).isEqualTo(report);
     }
 
     @Test
     void shouldThrowFitReportNotFoundExceptionWhenFitReportIsUnknown() {
         // given
-        when(fitReportRepository.findSummaryById(99L)).thenReturn(Optional.empty());
+        when(fitReportRepository.findDetailsById(99L)).thenReturn(Optional.empty());
 
         // when & then
         assertThatThrownBy(() -> underTest.findReportById(99L))

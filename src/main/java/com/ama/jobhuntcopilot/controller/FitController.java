@@ -1,5 +1,6 @@
 package com.ama.jobhuntcopilot.controller;
 
+import com.ama.jobhuntcopilot.dto.FitReportDetails;
 import com.ama.jobhuntcopilot.dto.FitReportResponse;
 import com.ama.jobhuntcopilot.dto.FitReportSummary;
 import com.ama.jobhuntcopilot.dto.ParseJobRequest;
@@ -37,7 +38,7 @@ public class FitController {
     }
 
     @GetMapping("/reports/{id}")
-    public ResponseEntity<FitReportSummary> getReportById(@PathVariable Long id) {
+    public ResponseEntity<FitReportDetails> getReportById(@PathVariable Long id) {
         return ResponseEntity.ok(fitReportService.findReportById(id));
     }
 }

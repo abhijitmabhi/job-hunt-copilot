@@ -20,6 +20,7 @@ import com.ama.jobhuntcopilot.entity.JobPosting;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.util.List;
+import org.hibernate.Hibernate;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
@@ -142,27 +143,28 @@ class FitReportRepositoryTest {
     }
 
     @Test
-    void shouldFindSummaryById() {
-        JobPosting job = jobPostings.save(new JobPosting("hash-1", null, "Java job", PARSED));
+    void shouldLoadReportWithJobPostingInOneQuery() {
+        JobPosting job = jobPostings.save(new JobPosting("hash-1", "https://jobs.example.com/1", "Java job", PARSED));
         Long id = fitReports
                 .save(new FitReport(
                         job, FitReportResponse.assessed(PARSED, RULES, List.of(), 80.0, List.of()), "claude-test"))
                 .getId();
         flushAndClear();
 
-        FitReportSummary summary = fitReports.findSummaryById(id).orElseThrow();
+        FitReport loaded = fitReports.findDetailsById(id).orElseThrow();
 
-        assertThat(summary.id()).isEqualTo(id);
-        assertThat(summary.title()).isEqualTo("Java Developer");
-        assertThat(summary.company()).isEqualTo("Acme");
-        assertThat(summary.verdict()).isEqualTo(FitVerdict.ASSESSED);
-        assertThat(summary.score()).isEqualTo(80.0);
-        assertThat(summary.createdAt()).isNotNull();
+        assertThat(Hibernate.isInitialized(loaded.getJobPosting())).isTrue();
+        assertThat(loaded.getId()).isEqualTo(id);
+        assertThat(loaded.getVerdict()).isEqualTo(FitVerdict.ASSESSED);
+        assertThat(loaded.getScore()).isEqualTo(80.0);
+        assertThat(loaded.getJudgeModel()).isEqualTo("claude-test");
+        assertThat(loaded.getJobPosting().getTitle()).isEqualTo("Java Developer");
+        assertThat(loaded.getJobPosting().getSourceUrl()).isEqualTo("https://jobs.example.com/1");
     }
 
     @Test
-    void shouldReturnEmptySummaryForUnknownId() {
-        assertThat(fitReports.findSummaryById(-1L)).isEmpty();
+    void shouldReturnEmptyForUnknownReportId() {
+        assertThat(fitReports.findDetailsById(-1L)).isEmpty();
     }
 
     @Test

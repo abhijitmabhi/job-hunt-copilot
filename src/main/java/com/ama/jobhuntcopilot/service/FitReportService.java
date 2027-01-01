@@ -1,5 +1,6 @@
 package com.ama.jobhuntcopilot.service;
 
+import com.ama.jobhuntcopilot.dto.FitReportDetails;
 import com.ama.jobhuntcopilot.dto.FitReportResponse;
 import com.ama.jobhuntcopilot.dto.FitReportSummary;
 import com.ama.jobhuntcopilot.entity.FitReport;
@@ -37,9 +38,10 @@ public class FitReportService {
         return fitReportRepository.findSummaries();
     }
 
-    public FitReportSummary findReportById(Long id) {
+    public FitReportDetails findReportById(Long id) {
         return fitReportRepository
-                .findSummaryById(id)
+                .findDetailsById(id)
+                .map(FitReportDetails::fromEntity)
                 .orElseThrow(() -> new FitReportNotFoundException("Fit report not found for id: " + id));
     }
 }
